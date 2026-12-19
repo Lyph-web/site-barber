@@ -1,0 +1,29 @@
+@import 'tailwindcss';
+
+/* Tokens provisórios: a Fase 2 (design system) define a paleta e a tipografia finais. */
+@theme {
+  --color-ink: #0b0b0c;
+  --color-ink-soft: #17171a;
+  --color-paper: #f7f5f0;
+  --color-gold: #c9a227;
+  --color-gold-soft: #e6c65c;
+  --color-muted: #9a968c;
+
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display), ui-serif, Georgia, serif;
+}
+
+body {
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font-family: var(--font-sans);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
