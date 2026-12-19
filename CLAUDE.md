@@ -1,6 +1,8 @@
 # Site Barber: instruções para o Claude
 
-Site de barbearia por assinatura (landing + agendamento + área do assinante). Projeto de portfólio público.
+Sistema de barbearia por assinatura: site público + área do cliente + painel admin. Projeto de portfólio
+público, lançado como demo e construído pronto para produção. Leia `docs/architecture.md` e `docs/roadmap.md`
+antes de implementar; decisões em `docs/adr/` (registre novas decisões lá).
 
 ## Idioma
 - Conversa, textos da interface e documentação: português do Brasil
@@ -8,7 +10,14 @@ Site de barbearia por assinatura (landing + agendamento + área do assinante). P
 
 ## Stack
 Next.js (App Router) + React + TypeScript estrito, Tailwind CSS, Motion (Framer Motion),
-React Hook Form + Zod, Vitest + Testing Library, Playwright. Back-end na fase 2: PostgreSQL + Prisma.
+React Hook Form + Zod, date-fns-tz, Vitest + Testing Library, Playwright.
+Back-end: Supabase (Postgres, Auth, Storage, RLS, pg_cron), migrations em `supabase/migrations`.
+Pagamento: sempre via `PaymentProvider`; hoje só `SimulatedProvider`.
+
+## Regras de implementação
+- Regra de negócio em `src/features/` e no banco (constraints, funções SQL), nunca em componentes
+- Toda tabela nova com RLS e teste de policy; nunca usar a chave `service_role` no navegador
+- Fuso `America/Sao_Paulo`; datas salvas em `timestamptz`
 
 ## Princípios
 - Mobile-first, acessível (WCAG 2.2 AA), animações com `prefers-reduced-motion`

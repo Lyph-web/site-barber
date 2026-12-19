@@ -1,42 +1,46 @@
 # Site Barber 💈
 
-Redesign conceitual de um site de **barbearia por assinatura**: landing page interativa, agendamento online e área do assinante, com foco em experiência, animações e SEO local.
+Sistema completo de **barbearia por assinatura**: site de vendas interativo, agendamento online, área do assinante e painel administrativo para a barbearia.
 
-> Projeto de portfólio, em desenvolvimento. Não é afiliado a nenhuma plataforma de agendamento existente.
+> Projeto de portfólio em desenvolvimento, construído para uso real. Não é afiliado a nenhuma plataforma de agendamento existente.
 
-## Objetivo
+## O que o sistema faz
 
-Transformar um fluxo de agendamento genérico (template white-label) em uma experiência própria da marca:
+**Site público**: planos e preços visíveis sem login, serviços, equipe, galeria, depoimentos, localização, WhatsApp e FAQ, com animações e SEO local.
 
-- **Landing page de vendas**: hero com mídia, planos e preços visíveis sem login, serviços, equipe, galeria, depoimentos, localização, WhatsApp e FAQ
-- **Agendamento em etapas**: unidade → profissional (ou "sem preferência") → serviços → data e horário → resumo
-- **Área do assinante**: plano ativo, próximos horários, histórico, perfil e benefícios
-- **Interatividade**: animações com propósito, micro-interações, transições de página, mobile-first
-- **SEO local e PWA**: metadados, dados estruturados (`LocalBusiness`), instalável no celular
+**Área do cliente**
+- Agendamento em etapas: unidade → barbeiro (ou "sem preferência") → serviços → data e horário → resumo
+- Remarcar, cancelar e avaliar atendimentos
+- Assinar plano mensal, acompanhar o uso do plano ("4 cortes/mês") e o status do pagamento
 
-## Stack planejada
+**Painel admin**
+- Agenda do dia por barbeiro, encaixes, faltas
+- Cadastro de serviços, planos, barbeiros, unidades, horários e bloqueios
+- Clientes, assinantes e indicadores
+
+## Stack
 
 | Camada | Tecnologia |
 |---|---|
 | Framework | Next.js (App Router) + React + TypeScript |
-| Estilo | Tailwind CSS + design tokens próprios |
-| Animação | Motion (Framer Motion) |
+| UI | Tailwind CSS + design tokens + Motion |
 | Formulários | React Hook Form + Zod |
-| Testes | Vitest + React Testing Library + Playwright |
-| Back-end (fase 2) | PostgreSQL + Prisma, API REST |
-| Deploy | Vercel |
+| Back-end | Supabase: Postgres, Auth (e-mail + Google), Storage, Row Level Security, pg_cron |
+| Pagamento | Interface `PaymentProvider`, simulada na demo, com gateway real depois |
+| Testes | Vitest, Testing Library, Playwright, testes de RLS |
+| Deploy | Vercel + Supabase Cloud |
 
-## Roadmap
+## Documentação
 
-- [x] Análise do produto de referência (fluxos, telas, regras de negócio)
-- [x] Setup do ambiente de desenvolvimento com IA (Claude Code + ECC)
-- [ ] Identidade visual e design system
-- [ ] Landing page
-- [ ] Fluxo de agendamento (front com dados mockados)
-- [ ] Área do assinante
-- [ ] Back-end, autenticação e banco de dados
-- [ ] SEO, PWA, acessibilidade e performance
-- [ ] Deploy
+- [Arquitetura](docs/architecture.md): modelo de dados, regras de negócio, papéis e ambientes
+- [Decisões (ADRs)](docs/adr/README.md)
+- [Roadmap](docs/roadmap.md)
+
+## Status
+
+- [x] Fase 0: análise, repositório, arquitetura
+- [ ] Fase 1: fundação (Next.js, Supabase, CI)
+- [ ] Fases 2 a 9: design system → site → auth → agendamento → planos → admin → qualidade → deploy da demo
 
 ## Desenvolvimento com IA
 
