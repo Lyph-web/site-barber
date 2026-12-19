@@ -1,0 +1,6 @@
+{
+  "folders": [{ "name": "Site Barber", "path": "." }],
+  "settings": {
+    "window.title": "Site Barber ${separator}${activeEditorShort}",
+  },
+}

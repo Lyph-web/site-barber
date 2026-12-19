@@ -1,0 +1,54 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "dev",
+      "type": "npm",
+      "script": "dev",
+      "isBackground": true,
+      "problemMatcher": [],
+      "group": "build"
+    },
+    {
+      "label": "build",
+      "type": "npm",
+      "script": "build",
+      "problemMatcher": ["$tsc"],
+      "group": { "kind": "build", "isDefault": true }
+    },
+    { "label": "lint", "type": "npm", "script": "lint", "problemMatcher": ["$eslint-stylish"] },
+    { "label": "typecheck", "type": "npm", "script": "typecheck", "problemMatcher": ["$tsc"] },
+    {
+      "label": "test",
+      "type": "npm",
+      "script": "test",
+      "problemMatcher": [],
+      "group": { "kind": "test", "isDefault": true }
+    },
+    { "label": "test:e2e", "type": "npm", "script": "test:e2e", "problemMatcher": [] },
+    {
+      "label": "verificar tudo",
+      "dependsOrder": "sequence",
+      "dependsOn": ["lint", "typecheck", "test", "build"],
+      "problemMatcher": []
+    },
+    {
+      "label": "supabase: start",
+      "type": "shell",
+      "command": "npx supabase start",
+      "problemMatcher": []
+    },
+    {
+      "label": "supabase: reset (migrations + seed)",
+      "type": "shell",
+      "command": "npx supabase db reset",
+      "problemMatcher": []
+    },
+    {
+      "label": "supabase: gerar tipos",
+      "type": "shell",
+      "command": "npm run db:types",
+      "problemMatcher": []
+    }
+  ]
+}
