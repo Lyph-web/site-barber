@@ -23,6 +23,19 @@ analise-*.md
 Thumbs.db
 desktop.ini
 .vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
 !.vscode/extensions.json
 *.log
 .vercel
+
+# next / typescript
+*.tsbuildinfo
+next-env.d.ts
+*.pem
+.pnp.*
+
+# supabase local
+supabase/.branches
+supabase/.temp
