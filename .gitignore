@@ -1,0 +1,28 @@
+# deps / build
+node_modules/
+.next/
+out/
+build/
+dist/
+coverage/
+playwright-report/
+test-results/
+
+# env / secrets
+.env
+.env*.local
+.env.*
+!.env.example
+
+# local-only material
+analise-*.md
+.claude/settings.local.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/extensions.json
+*.log
+.vercel
