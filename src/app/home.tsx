@@ -1,4 +1,6 @@
 'use client'
+import { Customer } from '@/features/account/customer'
+
 import Image from 'next/image'
 import { useEffect, useState } from 'react'
 import { gsap } from 'gsap'
@@ -8,8 +10,10 @@ import { services, plans } from '@/features/booking/demo'
 import { formatBRL } from '@/lib/utils/money'
 
 export default function Home() {
+  const [signed, setSigned] = useState(false)
   const [menu, setMenu] = useState('')
   const [plan, setPlan] = useState<number | null>(null)
+  const [visits, setVisits] = useState(4)
   const [booking, book] = useState<number | null>(null)
   useEffect(() => {
     const dismiss = (e: Event) => {
@@ -40,7 +44,15 @@ export default function Home() {
           scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true },
         })
         .to('.portrait .photo', { scale: 1.03, ease: 'none' })
-        .from('.cut', { scale: 1.06, opacity: 0.88, ease: 'none' })
+      gsap.from('.cut', {
+        scale: 1.06,
+        scrollTrigger: {
+          trigger: '#servicos',
+          start: 'top bottom',
+          end: 'center center',
+          scrub: true,
+        },
+      })
     })
     return () => {
       mm.revert()
@@ -50,7 +62,7 @@ export default function Home() {
   }, [])
   return (
     <>
-      <div className="preview">Prévia do projeto · Preços e agendamentos simulados</div>
+      <div className="preview">Prévia independente · Preços e agendamentos simulados</div>
 
       <svg aria-hidden="true" style={{ display: 'none' }}>
         <symbol id="calendar" viewBox="0 0 24 24">
@@ -75,9 +87,12 @@ export default function Home() {
             />
           </a>
           <nav id="nav">
+            <a className="club-link" href="#clube">
+              Clube
+            </a>
             <a href="#servicos">Serviços</a>
             <a href="#equipe">Equipe</a>
-            <a href="#clube">Ver planos</a>
+
             <a href="#local">Localização</a>
           </nav>
           <div className="tools">
@@ -95,31 +110,17 @@ export default function Home() {
                   <circle cx="12" cy="7" r="4" />
                   <path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2" />
                 </svg>
-                Login
+                {signed ? 'Minha área' : 'Login'}
                 <svg className="chevron" viewBox="0 0 16 16" aria-hidden="true">
                   <path d="m3 6 5 5 5-5" />
                 </svg>
               </button>
-              <div id="account-options" hidden={menu !== 'login'}>
-                <strong>Área do cliente</strong>
-                <p>Acesso pelo CashBarber em nova aba</p>
-                <a
-                  className="btn"
-                  href="https://cashbarber.com.br/barbagrossa/login"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Entrar
-                </a>
-                <a
-                  className="btn secondary"
-                  href="https://cashbarber.com.br/barbagrossa/register"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Criar conta
-                </a>
-              </div>
+              <Customer
+                open={menu === 'login'}
+                onClose={() => setMenu('')}
+                onBook={() => book(0)}
+                onSession={setSigned}
+              />
             </div>
           </div>
           <button
@@ -147,16 +148,19 @@ export default function Home() {
               <em>um corte.</em>
             </h1>
             <p>É a imagem que você passa.</p>
+            <div className="teaser">
+              Clube Barba Grossa <b>desde {formatBRL(Math.min(...plans.map((p) => p[1])))}/mês</b>
+            </div>
             <div className="actions">
+              <a href="#clube" className="btn">
+                Ver planos <span aria-hidden="true">↓</span>
+              </a>
               <button onClick={() => book(0)}>
                 <svg>
                   <use href="#calendar" />
                 </svg>
                 Agendar horário
               </button>
-              <a href="#servicos">
-                Ver serviços <span>↓</span>
-              </a>
             </div>
             <a className="address" href="#local">
               <svg>
@@ -164,6 +168,63 @@ export default function Home() {
               </svg>{' '}
               Bistek Bela Vista <b>/</b> São José, SC
             </a>
+          </div>
+        </section>
+        <section id="clube">
+          <div className="wrap">
+            <small>01 &nbsp; / &nbsp; Assinaturas mensais</small>
+            <h2>Clube Barba Grossa</h2>
+            <p className="note">Compare os benefícios e simule a economia. Valores ilustrativos.</p>
+            <div id="plans">
+              {plans.map(([name, cents, desc, conditions], i) => {
+                const count = i === 1 ? visits : 4
+                const service = services[[0, 3, 2][i]]
+                const difference = count * service.price - cents
+                return (
+                  <article key={name} className={i === 1 ? 'selected' : ''}>
+                    <h3>{name}</h3>
+                    <div>
+                      <strong>{formatBRL(cents)}</strong> / mês
+                    </div>
+                    <p>{desc}</p>
+                    <div className="benefits">{conditions}</div>
+                    <button
+                      aria-expanded={plan === i}
+                      onClick={() => setPlan(plan === i ? null : i)}
+                    >
+                      {plan === i ? 'Fechar comparação' : 'Simular economia'}
+                      <span aria-hidden="true">{plan === i ? '−' : '+'}</span>
+                    </button>
+                    {plan === i && (
+                      <div className="comparison">
+                        {i === 1 && (
+                          <label>
+                            Visitas por mês
+                            <select value={visits} onChange={(e) => setVisits(+e.target.value)}>
+                              {[1, 2, 3, 4, 5, 6, 7, 8].map((v) => (
+                                <option key={v} value={v}>
+                                  {v}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
+                        <div aria-live="polite">
+                          {count} × {service.name} a {formatBRL(service.price)} ={' '}
+                          {formatBRL(count * service.price)}
+                          <br />
+                          <b>
+                            {difference > 0 ? 'Você economiza ' : 'O avulso custa '}
+                            {formatBRL(Math.abs(difference))}
+                            {difference <= 0 ? ' a menos' : ''} por mês.
+                          </b>
+                        </div>
+                      </div>
+                    )}
+                  </article>
+                )
+              })}
+            </div>
           </div>
         </section>
         <section id="servicos" className="wrap split">
@@ -175,7 +236,7 @@ export default function Home() {
             ></div>
           </div>
           <div>
-            <small>01 &nbsp; / &nbsp; Avulso</small>
+            <small>02 &nbsp; / &nbsp; Avulso</small>
             <h2>Nossos serviços</h2>
             <p className="note">Valores ilustrativos</p>
             {services.map((s, i) => (
@@ -195,7 +256,7 @@ export default function Home() {
         </section>
         <section id="equipe" className="split full">
           <div className="info">
-            <small>02 &nbsp; / &nbsp; Equipe</small>
+            <small>03 &nbsp; / &nbsp; Equipe</small>
             <h2>Quem faz o corte</h2>
             <p>Escolha seu barbeiro ou veja o primeiro horário disponível com a equipe.</p>
             <button className="dark" onClick={() => book(0)}>
@@ -208,26 +269,6 @@ export default function Home() {
               role="img"
               aria-label="Dois barbeiros no salão, imagem ilustrativa"
             ></div>
-          </div>
-        </section>
-        <section id="clube">
-          <div className="wrap">
-            <small>03 &nbsp; / &nbsp; Assinaturas</small>
-            <h2>Clube Barba Grossa</h2>
-            <p className="note">Simulação de planos e valores mensais</p>
-            <div id="plans">
-              {plans.map(([name, cents, desc, conditions], i) => (
-                <article key={name} className={(plan ?? 1) === i ? 'selected' : ''}>
-                  <h3>{name}</h3>
-                  <strong>{formatBRL(cents)}</strong> / mês<p>{desc}</p>
-                  <button aria-expanded={plan === i} onClick={() => setPlan(plan === i ? null : i)}>
-                    {plan === i ? 'Ocultar detalhes' : 'Ver plano'}
-                    <span>›</span>
-                  </button>
-                  {plan === i && <p>{conditions}</p>}
-                </article>
-              ))}
-            </div>
           </div>
         </section>
         <section id="local" className="split full">

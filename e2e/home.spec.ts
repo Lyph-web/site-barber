@@ -11,14 +11,11 @@ test('home carrega com título e chamada principal', async ({ page }) => {
 test('menu da conta e horários em meia hora', async ({ page }) => {
   await page.goto('/')
   await page.locator('#login').click()
-  await expect(page.getByRole('link', { name: 'Entrar' })).toHaveAttribute(
-    'href',
-    'https://cashbarber.com.br/barbagrossa/login',
-  )
-  await expect(page.getByRole('link', { name: 'Criar conta' })).toHaveAttribute(
-    'href',
-    'https://cashbarber.com.br/barbagrossa/register',
-  )
+  await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Criar conta', exact: true }).click()
+  await expect(page.getByLabel('Nome completo')).toBeVisible()
+  await page.getByText('Voltar para entrar').click()
+  await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.locator('#account-options')).toBeHidden()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()

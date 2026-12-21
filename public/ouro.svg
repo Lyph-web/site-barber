@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 120" preserveAspectRatio="none">
+ <defs>
+  <linearGradient id="light"><stop stop-color="#bb7c1a" stop-opacity=".04"/><stop offset=".32" stop-color="#f6bb55" stop-opacity=".4"/><stop offset=".6" stop-color="#d5912c" stop-opacity=".06"/><stop offset=".93" stop-color="#f5b33b" stop-opacity=".58"/><stop offset="1" stop-color="#965013" stop-opacity=".2"/></linearGradient>
+  <pattern id="dust" width="173" height="88" patternUnits="userSpaceOnUse">
+   <path fill="#ffe299" d="M9 18h1v1H9zM22 23h2v1h-2zM53 20h1v1h-1zM140 57h1v2h-1zM89 79h1v1h-1zM151 71h2v1h-2zM94 9h2v1h-2zM135 34h1v2h-1zM15 77h2v1h-2zM46 32h2v1h-2zM81 50h1v1h-1z"/>
+  </pattern>
+ <linearGradient id="opacity"><stop offset="0" stop-color="black"/><stop offset=".32" stop-color="black"/><stop offset=".53" stop-color="white"/></linearGradient><mask id="fade"><rect width="1440" height="120" fill="url(#opacity)"/></mask></defs>
+ <rect width="1440" height="120" fill="url(#dust)" opacity=".33"/>
+ <g style="mask:url(#fade)" fill="none" stroke="url(#light)">
+  <path d="M0 25Q250 -55 487 65T1020 64T1440 5" opacity=".33"/>
+  <path d="M0 11Q250 -55 487 65T1020 62T1440 0" stroke-width="6" opacity=".1"/>
+  <path d="M0 130Q118 76 410 109T1070 93Q1290 35 1440 122" opacity=".65"/>
+  <path d="M0 140Q118 76 410 109T1070 93Q1290 35 1440 116" stroke-width="3" opacity=".2"/>
+  <path d="M0 128 Q210 59 410 109T1170 120Q1360 90 1450 8" />
+  <path d="M0 130 Q210 62 410 109T1170 130Q1360 90 1450 14" stroke-width="7" opacity=".38"/>
+ </g>
+</svg>

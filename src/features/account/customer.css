@@ -1,0 +1,123 @@
+#account-options button {
+  width: 100%;
+  margin-top: 12px;
+}
+dialog.customer {
+  width: min(500px, 94vw);
+  color: var(--ink);
+  background: var(--paper);
+  text-align: left;
+}
+.customer .exit {
+  background: none;
+  color: var(--gold);
+  font-size: 32px;
+  padding: 0 10px;
+}
+.customer .bar {
+  border-bottom: 2px solid var(--gold);
+}
+.customer-body {
+  padding: clamp(18px, 4vw, 35px);
+}
+.customer h2 {
+  font-size: clamp(32px, 6vw, 46px);
+  margin: 12px 0 18px;
+  outline: none;
+}
+.customer fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.customer label {
+  font-size: 14px;
+  margin: 12px 0;
+}
+.customer input {
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  display: block;
+  background: #fff;
+  color: #151311;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #a2937b;
+  border-radius: 5px;
+  margin-top: 6px;
+}
+.customer input:disabled {
+  background: #eee8df;
+}
+.customer fieldset button,
+.customer .btn {
+  width: 100%;
+  margin-top: 12px;
+}
+.customer .switches,
+.customer .sections {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+}
+.customer .switches button {
+  font-size: 14px;
+}
+.customer .unavailable,
+.customer .ticket {
+  background: #181512;
+  color: var(--paper);
+  border-radius: 8px;
+  padding: 18px;
+  line-height: 1.55;
+  font-size: 15px;
+}
+.customer .unavailable button {
+  margin-top: 14px;
+  width: 100%;
+  padding: 8px;
+}
+.customer .sections {
+  margin: 22px 0;
+  border-bottom: 1px solid var(--line);
+}
+.customer .sections button {
+  background: none;
+  border-radius: 0;
+  font-size: 14px;
+  padding: 0 3px;
+  min-height: 44px;
+  border-bottom: 3px solid transparent;
+}
+.customer .sections [aria-pressed='true'] {
+  border-color: #ba790d;
+  color: #765000;
+}
+.customer .ticket {
+  margin: 12px 0;
+}
+.customer .ticket small {
+  color: var(--gold);
+}
+.customer .ticket h3 {
+  margin: 10px 0 4px;
+}
+.customer .hint,
+.customer [role='status']:not(:empty) {
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 14px 0;
+  color: #64481a;
+}
+.customer p {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 365px) {
+  .customer .sections {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
