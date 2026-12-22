@@ -54,8 +54,9 @@ await db.exec(`
     email text,
     raw_user_meta_data jsonb default '{}'
   );
+  create table auth.sessions(id uuid primary key,user_id uuid);
   create table auth.mfa_factors(user_id uuid, status text);
-  create function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('aal', current_setting('test.aal', true)) $$;
+  create function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('aal', current_setting('test.aal', true),'session_id',current_setting('request.jwt.claim.sub',true)) $$;
   create function auth.uid() returns uuid language sql stable
     as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth to anon, authenticated;
@@ -144,6 +145,20 @@ assert.ok((await q(`select min(price_cents)::int as m from plans`))[0].m > 1)
 ok('cliente não altera preços')
 
 await db.exec(`update profiles set role = 'owner' where id = '${C2}'`)
+const panel = async (sub = C2) =>
+  (await as('authenticated', sub, 'select public.admin_dashboard() as response'))[0].response
+await rejects(as('anon', null, 'select public.admin_dashboard()'), /permission denied/)
+assert.equal((await panel(C1)).status, 'denied')
+assert.equal((await panel()).status, 'mfa')
+assert.equal((await as('authenticated', C2, 'select id from appointments')).length, 0)
+ok('visitante, cliente e proprietário sem MFA não recebem dados administrativos')
+
+await db.exec(`
+  insert into auth.sessions(id,user_id) values ('${C2}','${C2}');
+  insert into auth.mfa_factors values ('${C2}','verified');
+  set test.aal='aal2';
+`)
+assert.equal((await panel()).status, 'ready')
 assert.equal((await as('authenticated', C2, 'select count(*)::int as n from appointments'))[0].n, 3)
 await as('authenticated', C2, `update plans set price_cents = 9990 where name = 'Clube Light'`)
 assert.equal(
@@ -152,6 +167,7 @@ assert.equal(
 )
 ok('dono vê todos os agendamentos e altera preços')
 
+await db.exec("set test.aal='aal1'")
 await db.exec("insert into auth.mfa_factors values ('" + C1 + "','verified')")
 assert.equal((await as('authenticated', C1, 'select id from profiles')).length, 0)
 await db.exec("set test.aal='aal2'")
@@ -160,5 +176,50 @@ assert.equal(
   1,
 )
 ok('segundo fator exigido e preferências restritas ao titular')
+
+await db.exec(`
+  delete from appointments;
+  delete from working_hours;
+  insert into working_hours(staff_id,unit_id,weekday,start_time,end_time)
+  values ('${BARBER}','${UNIT}',extract(dow from now() at time zone 'America/Sao_Paulo'),'09:00','11:00');
+  insert into time_off(staff_id,starts_at,ends_at)
+  select '${BARBER}',d+interval '10 hours',d+interval '11 hours' from
+    (select date_trunc('day',now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo' d) a;
+  insert into appointments(client_id,staff_id,unit_id,starts_at,ends_at)
+  select '${C1}',st.staff_id,st.unit_id,d+interval '9 hours',d+interval '9 hours 30 minutes'
+  from staff_units st cross join
+    (select date_trunc('day',now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo' d) a
+  where st.staff_id='${BARBER}' or st.staff_id='00000000-0000-4000-b000-000000000003';
+  insert into subscriptions(client_id,plan_id,status)
+  select '${C1}',id,'active' from plans where name='Clube Light';
+  insert into payments(subscription_id,amount_cents,provider,status,paid_at)
+  select id,8990,'simulated','paid',now() from subscriptions;
+  insert into payments(subscription_id,amount_cents,provider,status)
+  select id,10000,'simulated','pending' from subscriptions;
+`)
+const { data: summary } = await panel()
+assert.equal(summary.appointments, 2)
+assert.equal(summary.revenue, 8990)
+assert.equal(summary.daily.at(-1), 8990)
+assert.equal(summary.occupancy, 50)
+assert.deepEqual(summary.plans, [{ name: 'Clube Light', count: 1 }])
+ok('resumo do dono inclui somente valores pagos e desconta os bloqueios da capacidade')
+await db.exec(`update profiles set role='manager' where id='${C2}'`)
+assert.equal((await panel()).status, 'denied')
+await db.exec(`update staff set profile_id='${C2}' where id='${BARBER}'`)
+const { data: unitSummary } = await panel()
+assert.equal(unitSummary.appointments, 1)
+assert.equal(unitSummary.revenue, null)
+assert.equal(unitSummary.plans, null)
+assert.deepEqual(unitSummary.daily, [])
+assert.equal((await as('authenticated', C2, 'select id from profiles')).length, 1)
+assert.equal((await as('authenticated', C2, 'select id from payments')).length, 0)
+ok('gerente só vê o resumo de sua unidade e não vê financeiro nem cadastros globais')
+await db.exec(`update profiles set role='barber' where id='${C2}'`)
+assert.equal((await panel()).status, 'denied')
+assert.equal((await as('authenticated', C2, 'select id from profiles')).length, 1)
+await db.exec(`update profiles set role='owner' where id='${C2}'; delete from auth.sessions`)
+assert.equal((await panel()).status, 'mfa')
+ok('barbeiro e sessão revogada sem acesso ao painel')
 
 console.log(`\n${passed} verificações passaram.`)
