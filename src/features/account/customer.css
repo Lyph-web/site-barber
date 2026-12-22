@@ -162,10 +162,11 @@ dialog.customer.portal {
   padding: 0 4vw;
   background: #050403 url('/ouro.svg') center/cover;
 }
-.portal .exit {
-  width: 46px;
-  min-height: 46px;
-  border: 1px solid #69532d;
+.portal .return-home {
+  padding: 0;
+  background: transparent;
+  border: none;
+  height: 100%;
 }
 .portal .customer-body {
   padding: 0;
@@ -468,9 +469,6 @@ dialog.customer.portal {
   }
 }
 
-.portal .exit {
-  background: #090705;
-}
 .portal #screen .days {
   grid-template-columns: repeat(7, minmax(0, 1fr));
 }

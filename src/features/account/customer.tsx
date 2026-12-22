@@ -285,6 +285,16 @@ export function Customer({ onClose, ref, onSession }: Props) {
   }
   const panel = view === 'panel' || view === 'preview'
   const signup = view === 'signup'
+  const brandLogo = (
+    <Image
+      unoptimized
+      width={276}
+      height={98}
+      className="logo"
+      alt="Barba Grossa"
+      src="/marca.png"
+    />
+  )
   return (
     <>
       <dialog
@@ -303,17 +313,25 @@ export function Customer({ onClose, ref, onSession }: Props) {
         }}
       >
         <div className="bar">
-          <Image
-            unoptimized
-            width={276}
-            height={98}
-            className="logo"
-            alt="Barba Grossa"
-            src="/marca.png"
-          />
-          <button className="exit" aria-label="Fechar" onClick={() => dialog.current?.close()}>
-            ×
-          </button>
+          {panel ? (
+            <button
+              className="return-home"
+              aria-label="Barba Grossa, voltar ao início"
+              onClick={() => {
+                dialog.current?.close()
+                window.scrollTo({ top: 0, behavior: 'instant' })
+              }}
+            >
+              {brandLogo}
+            </button>
+          ) : (
+            <>
+              {brandLogo}{' '}
+              <button className="exit" aria-label="Fechar" onClick={() => dialog.current?.close()}>
+                ×
+              </button>
+            </>
+          )}
         </div>
         <div className="customer-body">
           {!panel && (

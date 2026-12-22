@@ -312,7 +312,6 @@ export default function Home() {
             height={98}
           />
           <strong>Respeito • Atitude • Estilo</strong>
-          <button onClick={() => book(0)}>Agendar horário ↗</button>
         </div>
         <p>Estudo visual / Fotos de IA, profissionais, preços e agenda fictícios</p>
       </footer>

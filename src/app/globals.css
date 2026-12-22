@@ -320,6 +320,7 @@ h2 {
   margin: 24px 0 32px;
 }
 #equipe {
+  margin-bottom: clamp(40px, 6vw, 96px);
   background: #eee5d8;
 }
 .dark,

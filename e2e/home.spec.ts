@@ -2,6 +2,10 @@ import { expect, test } from '@playwright/test'
 
 test('home carrega com título e chamada principal', async ({ page }) => {
   await page.goto('/')
+  await expect(page.locator('footer button')).toHaveCount(0)
+  const team = await page.locator('#equipe').boundingBox()
+  const location = await page.locator('#local').boundingBox()
+  expect(location!.y - team!.y - team!.height).toBeGreaterThanOrEqual(39)
   await expect(page).toHaveTitle(/Barba Grossa/)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   if (await page.locator('#toggle').isVisible()) await page.locator('#toggle').click()
