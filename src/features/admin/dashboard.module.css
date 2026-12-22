@@ -1,0 +1,708 @@
+.dashboard {
+  --border: #e0d5c2;
+  --muted: #6a6259;
+  --accent: #885006;
+  --surface: #fffdfa;
+  --side: clamp(204px, 16vw, 245px);
+  --space: clamp(20px, 2.6vw, 44px);
+  --gap: clamp(14px, 1.5vw, 24px);
+  --night: #100e0c;
+  color: var(--night);
+  background: var(--paper);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.dashboard span {
+  font: inherit;
+}
+.dashboard svg {
+  flex: none;
+  stroke-width: 1.7;
+}
+.dashboard button {
+  gap: 9px;
+  min-height: 46px;
+  padding: 8px 21px;
+  font-size: 14px;
+  font-weight: 800;
+  border-radius: 8px;
+}
+.dashboard h2 {
+  margin: 0;
+  font-size: clamp(20px, 1.7vw, 26px);
+}
+.dashboard section {
+  scroll-margin-block: 18px 100px;
+}
+.top,
+.unit,
+.identity,
+.body,
+.title,
+.sectionTitle,
+.legend,
+.metrics,
+.charts,
+.plans,
+.plans li,
+.metric > div,
+.agenda td > div {
+  display: flex;
+  align-items: center;
+}
+.top {
+  min-height: 80px;
+  padding-right: var(--space);
+  border-bottom: 2px solid var(--gold);
+  gap: var(--space);
+}
+.top a {
+  width: var(--side);
+  flex: none;
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  min-height: 55px;
+}
+.top img {
+  width: min(100%, 214px);
+  height: auto;
+  mask-image: linear-gradient(to right, #000 72%, transparent);
+}
+.top button {
+  background: var(--night);
+  color: var(--gold);
+  border: 1px solid #96723e;
+  padding-inline: 14px;
+}
+.identity,
+.unit {
+  gap: 12px;
+  font-weight: 750;
+}
+.unit svg {
+  color: var(--gold);
+}
+.identity {
+  margin-left: auto;
+  max-width: 40%;
+}
+.identity p {
+  font-size: 13px;
+  font-weight: 500;
+  color: #d6cbbb;
+}
+.dashboard .avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  aspect-ratio: 1;
+  flex: none;
+  border-radius: 50%;
+  background: #f8e3b4;
+  color: #704209;
+  font-size: 14px;
+  font-weight: 800;
+}
+.body {
+  min-height: calc(100dvh - 80px);
+  align-items: stretch;
+  background: linear-gradient(90deg, var(--night) var(--side), transparent var(--side));
+}
+.nav {
+  width: var(--side);
+  flex: none;
+  align-self: flex-start;
+  min-height: calc(100dvh - 80px);
+  padding: 36px 15px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  color: #fff8e9;
+}
+.nav small {
+  color: #caad71;
+  display: block;
+  font-size: 11px;
+  margin: 0 13px 14px;
+}
+.nav a,
+.nav span {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  gap: 13px;
+  padding: 7px 13px;
+  border-radius: 8px;
+}
+.nav span {
+  white-space: nowrap;
+  gap: 10px;
+  color: #c4baaa;
+}
+.nav span small {
+  flex-shrink: 0;
+  margin: 0 0 0 auto;
+  font-size: 10px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.nav a:hover {
+  color: var(--gold);
+  background: #292520;
+}
+.dashboard:not(:has(section:target)) .nav a:first-of-type,
+.dashboard:has(.agenda:target) .nav a[href='#atendimentos'],
+.dashboard:has(.panel:target) .nav a[href='#assinaturas'] {
+  background: var(--gold);
+  color: var(--ink);
+  font-weight: 800;
+}
+.future {
+  padding: 24px 0 22px;
+  border-block: 1px solid #38332c;
+  margin: 14px 0 auto;
+}
+.future::after {
+  content: '';
+  display: block;
+  height: clamp(0px, 100dvh - 814px, 140px);
+  background: url('/leao.png') 25% center / contain no-repeat;
+  opacity: 0.1;
+}
+.nav .site svg {
+  color: var(--gold);
+}
+.body main {
+  min-width: 0;
+  width: 100%;
+  max-width: 1500px;
+  margin-inline: auto;
+  padding: var(--space);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+.demo {
+  align-self: flex-start;
+  background: #fceac0;
+  color: #704209;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 5px 12px;
+  border-radius: 6px;
+  margin-bottom: calc(8px - var(--gap));
+}
+.title {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 7px;
+}
+.title h1 {
+  font-size: clamp(34px, 3.1vw, 48px);
+}
+.title small {
+  display: none;
+}
+.title time {
+  color: var(--muted);
+}
+.title time::first-letter,
+.legend span::first-letter {
+  text-transform: uppercase;
+}
+.title button {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+.metrics,
+.charts {
+  gap: var(--gap);
+  align-items: stretch;
+}
+.metrics {
+  gap: clamp(10px, 1.1vw, 17px);
+}
+.metric,
+.panel,
+.agenda {
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  min-width: 0;
+}
+.metric {
+  padding: clamp(14px, 1.3vw, 22px);
+  flex: 1;
+}
+.metric > div {
+  gap: 8px;
+  font-size: 14px;
+  color: var(--muted);
+  font-weight: 750;
+}
+.metric svg {
+  color: var(--accent);
+}
+.metric strong,
+.ring strong {
+  display: block;
+  font:
+    400 clamp(25px, 2.35vw, 36px)/1.25 Anton,
+    Impact,
+    sans-serif;
+  margin: 7px 0;
+}
+.metric p {
+  color: #21674c;
+  font-size: 13px;
+  font-weight: 700;
+}
+.metric:first-child {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: white;
+  background: linear-gradient(105deg, #0e0c09, #292116);
+  border-color: var(--night);
+}
+.metric:first-child::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('/leao.png') right center / auto 100% no-repeat;
+  mix-blend-mode: screen;
+  opacity: 0.14;
+  z-index: -1;
+}
+.metric:first-child > div {
+  color: #f1e4cf;
+}
+.metric:first-child svg,
+.metric:first-child p {
+  color: var(--gold);
+}
+.panel {
+  padding: 22px;
+  flex: 1;
+}
+.panel:first-child {
+  flex: 1.8;
+}
+.sectionTitle {
+  justify-content: space-between;
+  gap: 8px;
+}
+.sectionTitle b {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+.legend {
+  gap: 20px;
+  margin: 10px 0 20px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.legend span::before {
+  content: '';
+  display: inline-block;
+  width: 18px;
+  border-top: 3px solid #bd7906;
+  margin-right: 7px;
+  vertical-align: middle;
+}
+.legend span + span::before {
+  border-top: 2px dashed #857769;
+}
+.graph {
+  display: flex;
+  height: 140px;
+  margin: 0 8px 24px 0;
+  gap: 13px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.axis {
+  display: flex;
+  flex-direction: column;
+  text-align: right;
+  justify-content: space-between;
+  margin: -8px 0;
+}
+.plot {
+  flex: 1;
+  position: relative;
+}
+.plot svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.plot i,
+.plot span {
+  white-space: nowrap;
+  position: absolute;
+  transform: translateX(-50%);
+  bottom: -25px;
+}
+.plot i {
+  width: 9px;
+  height: 9px;
+  margin-top: -4px;
+  border: 3px solid #bd7906;
+  border-radius: 50%;
+  background: white;
+}
+.plans {
+  gap: clamp(14px, 1.8vw, 30px);
+  padding: 24px 4px 0;
+}
+.ring {
+  width: 47%;
+  max-width: 158px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.ring div {
+  width: 72%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--surface);
+  text-align: center;
+  align-content: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ring strong {
+  margin: 0;
+  color: var(--ink);
+}
+.plans ul {
+  flex: 1;
+  padding: 0;
+  margin: 0;
+}
+.plans li {
+  gap: 10px;
+  font-size: 14px;
+  margin: 15px 0;
+}
+.plans li i {
+  width: 10px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  flex: none;
+}
+.plans b {
+  margin-left: auto;
+}
+.agenda {
+  overflow: hidden;
+}
+.agenda h2 {
+  padding: 19px 22px;
+}
+.empty {
+  text-align: center;
+  color: var(--muted);
+  padding: 36px 16px;
+}
+.agenda table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+}
+.agenda th {
+  background: #f6f1e9;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+}
+.agenda th,
+.agenda td {
+  padding: 9px 14px;
+}
+.agenda :is(th, td):first-child {
+  padding-left: 22px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.agenda :is(th, td):last-child {
+  padding-right: 22px;
+  text-align: right;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.agenda tr + tr {
+  border-top: 1px solid #eee7dd;
+}
+.agenda td > div {
+  gap: 12px;
+  font-weight: 750;
+}
+.agenda .avatar {
+  width: 30px;
+  font-size: 11px;
+}
+.agenda tr:nth-child(2n) .avatar {
+  background: #e4ebde;
+  color: #41573f;
+}
+.agenda tr:nth-child(3n) .avatar {
+  background: #ecdace;
+  color: #79492b;
+}
+.agenda .badge,
+.agenda .single {
+  display: inline-block;
+  border-radius: 18px;
+  padding: 4px 12px;
+  color: var(--accent);
+  background: #fdf0d2;
+  font-weight: 800;
+  font-size: 12px;
+}
+.agenda .single {
+  color: #575045;
+  background: #eeebe6;
+}
+@media (max-width: 1150px) {
+  .dashboard {
+    --space: 18px;
+  }
+  .metric > div {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .metric p {
+    font-size: 12px;
+  }
+  .metric {
+    padding: 13px;
+  }
+  .panel {
+    padding: 16px;
+  }
+  .panel:first-child {
+    flex: 1.5;
+  }
+  .agenda th,
+  .agenda td {
+    padding: 8px;
+  }
+  .ring {
+    width: 41%;
+  }
+}
+@media (max-width: 1010px) {
+  .top {
+    min-height: 68px;
+  }
+  .dashboard {
+    --side: 174px;
+  }
+  .body {
+    background: none;
+    min-height: 0;
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+  .nav {
+    position: fixed;
+    z-index: 4;
+    inset: auto 0 0;
+    border-top: 1px solid var(--gold);
+    background: var(--night);
+    flex-direction: row;
+    padding: 0 0 env(safe-area-inset-bottom);
+    width: 100%;
+    min-height: 70px;
+    gap: 0;
+  }
+  .nav small,
+  .nav .site,
+  .nav .future {
+    display: none;
+  }
+  .nav a,
+  .nav span {
+    flex: 1;
+    justify-content: center;
+    flex-direction: column;
+    font-size: 12px;
+    gap: 6px;
+    padding: 10px 0;
+    border-top: 3px solid transparent;
+    border-radius: 0;
+  }
+  .nav span {
+    color: #a09788;
+  }
+  .nav svg {
+    width: 22px;
+    height: 22px;
+  }
+  .dashboard:not(:has(section:target)) .nav a:first-of-type,
+  .dashboard:has(.agenda:target) .nav a[href='#atendimentos'],
+  .dashboard:has(.panel:target) .nav a[href='#assinaturas'] {
+    border-color: var(--gold);
+    background: transparent;
+    color: var(--gold);
+  }
+}
+@media (max-width: 770px) {
+  .unit,
+  .identity > div {
+    display: none;
+  }
+  .title small {
+    display: block;
+    grid-column: 1 / -1;
+  }
+  .title button {
+    grid-row: 2;
+  }
+  .title time {
+    grid-column: 1 / -1;
+    font-size: 13px;
+  }
+  .title {
+    gap: 3px;
+  }
+  .title button,
+  .top button {
+    font-size: 13px;
+    min-height: 44px;
+    padding: 7px 13px;
+  }
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .metric {
+    padding-block: 11px;
+  }
+  .metric strong {
+    margin: 4px 0;
+  }
+  .charts {
+    display: contents;
+  }
+  .charts .panel {
+    flex: none;
+  }
+  .panel[id='assinaturas'] {
+    order: 1;
+  }
+  .plans {
+    padding-top: 10px;
+    justify-content: center;
+  }
+  .plans ul {
+    max-width: 260px;
+  }
+  .ring {
+    max-width: 140px;
+  }
+  .graph {
+    height: 94px;
+  }
+  .sectionTitle b {
+    font-size: 12px;
+  }
+  .agenda h2 {
+    padding: 14px 16px;
+  }
+  .agenda table,
+  .agenda tbody {
+    display: block;
+  }
+  .agenda thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .agenda tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 15px 0;
+    margin: 0 16px;
+    gap: 3px 14px;
+  }
+  .agenda :is(td, td:first-child, td:last-child) {
+    padding: 0;
+  }
+  .agenda tr:first-child {
+    border-top: 1px solid var(--border);
+  }
+  .agenda td:first-child {
+    grid-column: 1;
+    grid-row: 1 / 4;
+    align-self: center;
+  }
+  .agenda td:not(:first-child, :last-child) {
+    grid-column: 2;
+  }
+  .agenda td:nth-child(3),
+  .agenda td:nth-child(4) {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .agenda td:nth-child(5) {
+    grid-column: 3;
+    grid-row: 2 / 4;
+    text-align: right;
+  }
+  .agenda td:last-child {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .agenda .avatar {
+    display: none;
+  }
+  .agenda .badge,
+  .agenda .single {
+    font-size: 11px;
+    padding: 3px 8px;
+  }
+}
+@media (max-width: 390px) {
+  .dashboard {
+    --space: 12px;
+    --side: 143px;
+  }
+  .nav span,
+  .nav a {
+    font-size: 11px;
+  }
+  .metric {
+    padding: 10px;
+  }
+  .metric strong {
+    font-size: 22px;
+  }
+  .metric svg {
+    display: none;
+  }
+  .agenda tr {
+    gap: 4px 10px;
+    margin-inline: 10px;
+  }
+  .agenda table {
+    font-size: 13px;
+  }
+  .identity .avatar {
+    width: 32px;
+    font-size: 12px;
+  }
+}

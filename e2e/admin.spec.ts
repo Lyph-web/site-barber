@@ -1,0 +1,197 @@
+import { randomInt, randomUUID } from 'node:crypto'
+import { expect, test, type Page } from '@playwright/test'
+import { example } from '../src/features/admin/example'
+import type { Access } from '../src/features/admin/model'
+
+const rpc = '/rest/v1/rpc/admin_dashboard'
+const email = 'equipe@example.com'
+
+async function openPanel(page: Page, access: Access) {
+  const calls: string[] = []
+  const user = {
+    id: randomUUID(),
+    email,
+    role: 'authenticated',
+    aud: 'authenticated',
+    user_metadata: { role: 'owner' },
+    app_metadata: {},
+    factors: [],
+  }
+  await page.route('**/*', async (route) => {
+    const { hostname, port, pathname } = new URL(route.request().url())
+    if (['127.0.0.1', 'localhost'].includes(hostname) && ['3000', '3093'].includes(port))
+      return route.continue()
+    calls.push(pathname)
+    if (pathname === '/auth/v1/token')
+      return route.fulfill({
+        json: {
+          user,
+          access_token: randomUUID(),
+          refresh_token: randomUUID(),
+          token_type: 'bearer',
+          expires_in: 3600,
+        },
+      })
+    if (pathname === '/auth/v1/user') return route.fulfill({ json: user })
+    if (pathname === '/auth/v1/logout') return route.fulfill({ status: 204 })
+    if (pathname === rpc) return route.fulfill({ json: access })
+    return route.abort()
+  })
+  await page.goto('/admin')
+  return calls
+}
+
+async function login(page: Page) {
+  await page.getByLabel('E-mail', { exact: true }).fill(email)
+  await page.locator('input[name=password]').fill(randomUUID())
+  await page.getByRole('button', { name: 'Entrar no painel' }).click()
+}
+
+async function checkLayout(page: Page) {
+  await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible()
+  await page.evaluate(() => document.fonts.ready.then(() => true))
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+}
+
+test('demonstração não exige sessão nem consulta o banco', async ({ page }) => {
+  const calls = await openPanel(page, { status: 'denied' })
+  const demo = page.getByRole('button', { name: 'Ver demonstração' })
+  test.skip(!(await demo.count()), 'Demonstração desativada neste build')
+  await page.screenshot({
+    path: 'test-results/admin-login-' + page.viewportSize()?.width + '.png',
+    scale: 'css',
+  })
+  await demo.click()
+  await checkLayout(page)
+  await expect(page.getByText(/Dados fictícios/)).toBeVisible()
+  await page.screenshot({
+    path: 'test-results/admin-painel-' + page.viewportSize()?.width + '.png',
+    scale: 'css',
+    fullPage: false,
+  })
+  await page.setViewportSize({ width: 320, height: 640 })
+  await checkLayout(page)
+  await page.getByRole('button', { name: 'Voltar', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Visão geral' })).toHaveCount(0)
+  expect(calls).toEqual([])
+})
+
+test.describe('permissões do painel', () => {
+  test.skip(process.env.MOCK_AUTH !== '1', 'Usa somente a API simulada em build local')
+
+  for (const role of ['owner', 'manager'] as const) {
+    test('resumo e saída de ' + role, async ({ page }) => {
+      const calls = await openPanel(page, {
+        status: 'ready',
+        data: { ...example, role, unit: 'Unidade de teste' },
+      })
+      await login(page)
+      await checkLayout(page)
+      await expect(
+        page.getByText('Unidade de teste').filter({ visible: true }).first(),
+      ).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Próximos atendimentos' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Faturamento acumulado' })).toHaveCount(
+        role === 'owner' ? 1 : 0,
+      )
+      await expect(page.getByText('Assinantes ativos')).toHaveCount(role === 'owner' ? 1 : 0)
+      expect(calls.filter((path) => path === rpc)).toHaveLength(1)
+      await page.getByRole('button', { name: 'Sair', exact: true }).click()
+      await expect(page.locator('#resumo')).toHaveCount(0)
+      await expect.poll(() => calls.includes('/auth/v1/logout')).toBe(true)
+      await page.reload()
+      await expect(page.getByLabel('E-mail', { exact: true })).toBeVisible()
+    })
+  }
+
+  test('conta sem movimento não confunde o painel com a demonstração', async ({ page }) => {
+    await openPanel(page, {
+      status: 'ready',
+      data: {
+        ...example,
+        unit: 'Sem unidade cadastrada',
+        appointments: 0,
+        occupancy: null,
+        daily: [0],
+        previous: [0],
+        revenue: 0,
+        plans: [],
+        upcoming: [],
+      },
+    })
+    await login(page)
+    await checkLayout(page)
+    await expect(page.getByText('Nenhuma assinatura ativa.')).toBeVisible()
+    await expect(page.getByText('Nenhum atendimento previsto.')).toBeVisible()
+    await expect(page.getByText(/Dados fictícios/)).toHaveCount(0)
+    await page.screenshot({
+      path: 'test-results/admin-vazio-' + page.viewportSize()?.width + '.png',
+      scale: 'css',
+    })
+  })
+  test('papel declarado pelo usuário não concede acesso', async ({ page }) => {
+    const calls = await openPanel(page, { status: 'denied' })
+    await login(page)
+    await expect(page.getByText(/Acesso restrito/).first()).toBeVisible()
+    expect(calls).toContain(rpc)
+    await expect(page.locator('#resumo')).toHaveCount(0)
+  })
+
+  test('exige segundo fator antes de exibir informações administrativas', async ({ page }) => {
+    await openPanel(page, { status: 'mfa' })
+    await login(page)
+    await expect(page.getByRole('button', { name: 'Configurar autenticador' })).toBeVisible()
+    await expect(page.locator('#resumo')).toHaveCount(0)
+  })
+
+  test('configura, valida o segundo fator, atualiza e encerra se a permissão for revogada', async ({
+    page,
+  }) => {
+    const replies: Access[] = [
+      { status: 'mfa' },
+      { status: 'ready', data: example },
+      { status: 'denied' },
+    ]
+    await openPanel(page, { status: 'denied' })
+    await page.route('**' + rpc, (route) => route.fulfill({ json: replies.shift() }))
+    const factor = randomUUID()
+    await page.route('**/auth/v1/factors', (route) =>
+      route.fulfill({
+        json: {
+          id: factor,
+          type: 'totp',
+          totp: {
+            qr_code: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>',
+            secret: randomUUID(),
+          },
+        },
+      }),
+    )
+    await page.route('**/auth/v1/factors/' + factor + '/challenge', (route) =>
+      route.fulfill({ json: { id: randomUUID(), type: 'totp' } }),
+    )
+    await page.route('**/auth/v1/factors/' + factor + '/verify', (route) =>
+      route.fulfill({
+        json: {
+          access_token: randomUUID(),
+          refresh_token: randomUUID(),
+          expires_in: 3600,
+          token_type: 'bearer',
+          user: { id: randomUUID(), email },
+        },
+      }),
+    )
+    await login(page)
+    await page.getByRole('button', { name: 'Configurar autenticador' }).click()
+    await expect(page.getByAltText(/QR code/)).toBeVisible()
+    await page.getByText('Estou usando o mesmo celular').click()
+    await expect(page.locator('code')).toBeVisible()
+    await page.getByLabel('Código do autenticador').fill(String(randomInt(100000, 1000000)))
+    await page.getByRole('button', { name: 'Confirmar código' }).click()
+    await checkLayout(page)
+    expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0])
+    await page.getByRole('button', { name: 'Atualizar' }).click()
+    await expect(page.getByText(/Acesso restrito/)).toBeVisible()
+    await expect(page.locator('#resumo')).toHaveCount(0)
+  })
+})
