@@ -54,6 +54,8 @@ await db.exec(`
     email text,
     raw_user_meta_data jsonb default '{}'
   );
+  create table auth.mfa_factors(user_id uuid, status text);
+  create function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('aal', current_setting('test.aal', true)) $$;
   create function auth.uid() returns uuid language sql stable
     as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth to anon, authenticated;
@@ -149,5 +151,14 @@ assert.equal(
   9990,
 )
 ok('dono vê todos os agendamentos e altera preços')
+
+await db.exec("insert into auth.mfa_factors values ('" + C1 + "','verified')")
+assert.equal((await as('authenticated', C1, 'select id from profiles')).length, 0)
+await db.exec("set test.aal='aal2'")
+assert.equal(
+  (await as('authenticated', C1, 'update profiles set notify_news=true returning id')).length,
+  1,
+)
+ok('segundo fator exigido e preferências restritas ao titular')
 
 console.log(`\n${passed} verificações passaram.`)
