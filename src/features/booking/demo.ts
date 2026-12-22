@@ -45,7 +45,13 @@ export const plans = [
     'Segunda, terça e quarta · Corte, barba ou combo por visita.',
   ],
 ] as const
-export type Visit = { day: string; time: string; person: number; service: number }
+export type Visit = {
+  extras?: number[]
+  day: string
+  time: string
+  person: number
+  service: number
+}
 export const key = 'barba-grossa-demo-v2'
 export function readVisits(): Visit[] {
   return JSON.parse(localStorage.getItem(key) ?? '[]')
@@ -53,7 +59,17 @@ export function readVisits(): Visit[] {
 export function price(service: number, person: number) {
   return service === 0 && person === 1 ? 6000 : services[service].price
 }
-export function schedule(day: string, service: number, person: number, visits: Visit[], now: Date) {
+function duration(service: number, extras: number[] = []) {
+  return extras.reduce((minutes, i) => minutes + services[i].duration, services[service].duration)
+}
+export function schedule(
+  day: string,
+  service: number,
+  person: number,
+  visits: Visit[],
+  now: Date,
+  extras: number[] = [],
+) {
   const week = weekdayOf(day)
   const workingWindows =
     week === 0
@@ -66,18 +82,18 @@ export function schedule(day: string, service: number, person: number, visits: V
           ]
   const slots = new Map<string, number>()
   for (const id of [2, 3, 4, 1]) {
-    if ((person && id !== person) || (service === 5 && id !== 4)) continue
+    if ((person && id !== person) || ((service === 5 || extras.includes(5)) && id !== 4)) continue
     const busy = visits
       .filter((v) => v.person === id && v.day === day)
       .map((v) => {
         const start = zonedDateTime(day, v.time)
-        return { start, end: new Date(+start + 60000 * services[v.service].duration) }
+        return { start, end: new Date(+start + 60000 * duration(v.service, v.extras)) }
       })
     for (const start of availableSlots({
       date: day,
       workingWindows,
       busy,
-      durationMin: services[service].duration,
+      durationMin: duration(service, extras),
       stepMin: 30,
       minAdvanceMin: 0,
       now,

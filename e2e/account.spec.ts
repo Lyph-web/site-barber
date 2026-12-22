@@ -87,6 +87,9 @@ test('cadastro, login, consultas pessoais e saída com API de teste', async ({ p
     })
   }
   await checkLayout('agenda')
+  await expect(dialog.locator('.quick-services button')).toHaveCount(6)
+  await expect(dialog.getByText('Conheça os planos ↗')).toBeVisible()
+  await expect(dialog.locator('.quick-services s')).toHaveCount(0)
   await expect(dialog.locator('.portal-nav button[aria-pressed=true]')).toHaveText('Agenda')
   await expect(dialog.locator('.exit')).toHaveCount(0)
   const home = dialog.getByRole('button', { name: 'Barba Grossa, voltar ao início' })
@@ -96,6 +99,32 @@ test('cadastro, login, consultas pessoais e saída com API de teste', async ({ p
   await page.getByRole('button', { name: 'Minha área', exact: true }).click()
   await expect(page.locator('#account-options')).toHaveCount(0)
   await expect(dialog.getByText('Corte teste')).toBeVisible()
+  await page.route('**/rest/v1/subscriptions*', (route) =>
+    route.fulfill({
+      json: [
+        { status: 'canceled' },
+        { status: 'active', current_period_end: '2099-01-01', plans: { name: 'Clube Light' } },
+      ],
+    }),
+  )
+  await page.reload()
+  await expect(dialog.locator('.member-pass')).toContainText('Plano ativo')
+  await expect(dialog.locator('.member-pass')).toContainText('Clube Light')
+  await expect(dialog.locator('.quick-services').first().locator('button')).toHaveCount(2)
+  await dialog.locator('.quick-services button').first().click()
+  await expect(dialog.locator('.total strong')).toHaveText('Total R$ 0,00')
+  await dialog.locator('.service').filter({ hasText: 'Barba completa' }).click()
+  await expect(dialog.locator('.total strong')).toHaveText('Total R$ 32,00')
+  await expect(dialog.locator('.total')).toContainText('Pagamento na barbearia')
+  await checkLayout('extras')
+  await dialog.locator('#next').click()
+  await dialog.locator('.grid:not(.days) button').first().click()
+  for (let i = 0; i < 3; i++) await dialog.locator('#next').click()
+  await expect(dialog.locator('.visit').filter({ hasText: 'Barba completa' })).toContainText(
+    '32,00',
+  )
+  await page.evaluate((id) => localStorage.removeItem('bg-customer-demo-v1:' + id), user.id)
+  await page.unroute('**/rest/v1/subscriptions*')
   await page.reload()
   await expect(dialog.getByText('Corte teste')).toBeVisible()
   await page.goto('/?recuperar=1')

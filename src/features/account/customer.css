@@ -676,3 +676,13 @@ dialog.customer.portal {
     flex-shrink: 0;
   }
 }
+
+.portal #screen .booking-group {
+  font: inherit;
+  font-weight: 800;
+  color: #805713;
+  margin: 16px 0 8px;
+}
+.portal .total span {
+  display: block;
+}

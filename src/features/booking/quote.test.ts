@@ -36,3 +36,14 @@ test('dias fixos, extras e limite de remarcação', () => {
   expect(canMove(604800000, 0)).toBe(true)
   expect(canMove(604800000, 1)).toBe(false)
 })
+
+test('extras são somados à visita sem cobrar o serviço coberto', () => {
+  const combined = { ...visit, extras: [2, 4] }
+  expect(quote(0, combined, [])).toMatchObject({
+    coveredBy: 'Clube Light',
+    original: 5500,
+    total: 4400,
+  })
+  expect(quote(0, { ...combined, day: '2026-12-24' }, []).total).toBe(10400)
+  expect(quote(-1, combined, []).total).toBe(11500)
+})

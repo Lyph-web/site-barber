@@ -1,5 +1,5 @@
 'use client'
-import { discount, includesService, quote, type Reservation } from './quote'
+import { serviceGroups, discount, includesService, quote, type Reservation } from './quote'
 import Image from 'next/image'
 import { useRef, useState } from 'react'
 import { addDays } from 'date-fns'
@@ -60,18 +60,46 @@ export function BookingForm({
   const read = () => (member ? member.visits.filter((v) => !v.canceled) : readVisits())
   const [step, setStep] = useState(0)
   const [service, setService] = useState(initial)
+  const plan = member?.plan ?? -1
+  const [extras, setExtras] = useState<number[]>(member?.moving?.extras ?? [])
+  const marina = service === 5 || extras.includes(5)
   const [person, setPerson] = useState(member?.moving?.person ?? (initial === 5 ? 4 : 0))
   const [days] = useState(() =>
     Array.from({ length: 63 }, (_, i) => formatInZone(addDays(new Date(), i), 'yyyy-MM-dd')),
   )
-  const [day, setDay] = useState(
-    () => days.find((d) => schedule(d, initial, person, [], new Date()).length) ?? days[0],
-  )
+  function preferred(dates: string[], index: number, selected: number[], professional: number) {
+    const now = new Date()
+    const visits = member?.visits.filter((v) => !v.canceled) ?? []
+    const available = (d: string) =>
+      schedule(d, index, professional, visits, now, selected).length > 0
+    if (includesService(plan, index)) {
+      const included = dates.find(
+        (d) =>
+          quote(plan, { day: d, service: index, person: professional, time: '' }, visits)
+            .coveredBy && available(d),
+      )
+      if (included) return included
+    }
+    return dates.find(available) ?? dates[0]
+  }
+  const [day, setDay] = useState(() => preferred(days, initial, extras, person))
+  function selectServices(index: number, next: number[]) {
+    const pro = index === 5 || next.includes(5) ? 4 : person
+    setService(index)
+    setExtras(next)
+    setPerson(pro)
+    choose(undefined)
+    setDay(preferred(days, index, next, pro))
+  }
   const week = Math.floor(days.indexOf(day) / 7) * 7
   function shiftWeek(delta: number) {
     const slice = days.slice(week + delta, week + delta + 7)
     choose(undefined)
-    refresh(slice.find((d) => schedule(d, service, person, read(), new Date()).length) ?? slice[0])
+    refresh(
+      member
+        ? preferred(slice, service, extras, person)
+        : (slice.find((d) => schedule(d, service, person, read(), new Date()).length) ?? slice[0]),
+    )
   }
   const [choice, choose] = useState<Visit>()
   const [slots, setSlots] = useState<[string, number][]>([])
@@ -88,7 +116,7 @@ export function BookingForm({
   }
   function refresh(d: string) {
     try {
-      setSlots(schedule(d, service, person, read(), new Date()))
+      setSlots(schedule(d, service, person, read(), new Date(), extras))
       setDay(d)
       go(1)
     } catch {
@@ -102,7 +130,9 @@ export function BookingForm({
     try {
       const visits = read()
       if (
-        !schedule(day, service, choice.person, visits, new Date()).some(([t]) => t === choice.time)
+        !schedule(day, service, choice.person, visits, new Date(), extras).some(
+          ([t]) => t === choice.time,
+        )
       ) {
         choose(undefined)
         refresh(day)
@@ -113,6 +143,7 @@ export function BookingForm({
         if (member) {
           member.save({
             ...choice,
+            extras,
             id: member.moving?.id ?? crypto.randomUUID(),
             ...cost,
           })
@@ -124,11 +155,15 @@ export function BookingForm({
       warn('Confira o prazo de remarcação e o armazenamento deste navegador.')
     }
   }
-  const plan = member?.plan ?? -1
+
   const actual = choice?.person ?? person
   const cost =
     confirmed ??
-    quote(member?.plan ?? -1, { service, person: actual, day, time: '' }, member?.visits ?? [])
+    quote(
+      member?.plan ?? -1,
+      { service, extras, person: actual, day, time: '' },
+      member?.visits ?? [],
+    )
   return (
     <div id="screen" ref={ref}>
       {member && (
@@ -154,28 +189,56 @@ export function BookingForm({
         <div key={step}>
           {step === 0 && (
             <>
-              {services.map((s, i) => (
-                <button
-                  key={s.name}
-                  className="option service"
-                  aria-pressed={i === service}
-                  onClick={() => {
-                    setService(i)
-                    choose(undefined)
-                    if (i === 5) setPerson(4)
-                  }}
-                >
-                  {s.name}
-                  <b>
-                    {plan >= 0 && !includesService(plan, i) ? (
-                      <>
-                        <s>{formatBRL(price(i, person))}</s> {formatBRL(discount(price(i, person)))}
-                      </>
-                    ) : (
-                      formatBRL(price(i, person))
-                    )}
-                  </b>
-                </button>
+              {serviceGroups(plan).map((group) => (
+                <div key={group.title}>
+                  {member && <h3 className="booking-group">{group.title}</h3>}
+                  {group.items.map((i) => {
+                    const addon = includesService(plan, service) && !group.included && i !== 3
+                    const checked = extras.includes(i)
+                    const full = price(i, person)
+                    return (
+                      <button
+                        key={i}
+                        className="option service"
+                        aria-pressed={i === service || checked}
+                        onClick={() => {
+                          if (!member) {
+                            setService(i)
+                            choose(undefined)
+                            if (i === 5) setPerson(4)
+                            return
+                          }
+                          if (addon)
+                            selectServices(
+                              service,
+                              checked ? extras.filter((n) => n !== i) : [...extras, i],
+                            )
+                          else selectServices(i, group.included ? extras : [])
+                        }}
+                      >
+                        {addon ? (checked ? '✓ ' : '+ ') : ''}
+                        {services[i].name}
+                        <b>
+                          {group.included ? (
+                            formatBRL(0)
+                          ) : plan < 0 ? (
+                            formatBRL(full)
+                          ) : (
+                            <>
+                              <s>{formatBRL(full)}</s> {formatBRL(discount(full))}
+                            </>
+                          )}
+                        </b>
+                      </button>
+                    )
+                  })}
+                  {plan >= 0 && !group.included && includesService(plan, service) && (
+                    <p className="hint">
+                      Use + para adicionar à visita.
+                      {plan === 0 ? ' O combo substitui o corte.' : ''}
+                    </p>
+                  )}
+                </div>
               ))}
               <label htmlFor="barber">Profissional</label>
               <select
@@ -187,7 +250,7 @@ export function BookingForm({
                 }}
               >
                 {staff.map((name, i) => (
-                  <option value={i} key={name} disabled={service === 5 && i !== 4}>
+                  <option value={i} key={name} disabled={marina && i !== 4}>
                     {name}
                   </option>
                 ))}
@@ -268,8 +331,20 @@ export function BookingForm({
           <h3>Sua reserva</h3>
           <p>Bistek Bela Vista</p>
           <p>
-            {services[service].name} · {formatBRL(price(service, actual))}
+            {services[service].name} ·{' '}
+            {formatBRL(
+              cost.coveredBy
+                ? 0
+                : plan >= 0 && !includesService(plan, service)
+                  ? discount(price(service, actual))
+                  : price(service, actual),
+            )}
           </p>
+          {extras.map((i) => (
+            <p key={i}>
+              + {services[i].name} · {formatBRL(discount(price(i, actual)))}
+            </p>
+          ))}
           <p>{staff[actual]}</p>
           {choice && (
             <p>
@@ -280,7 +355,7 @@ export function BookingForm({
             <div className="total">
               {cost.coveredBy ? (
                 'Incluso · ' + cost.coveredBy
-              ) : cost.original ? (
+              ) : cost.original && !includesService(plan, service) ? (
                 <>
                   {cost.planName} · Extra com 20% de desconto <s>{formatBRL(cost.original)}</s>
                 </>
@@ -288,6 +363,10 @@ export function BookingForm({
                 'Avulso · Valor integral'
               )}
               <strong>Total {formatBRL(cost.total)}</strong>
+              {cost.total > 0 && <span>Pagamento na barbearia</span>}
+              {member.plan >= 0 && includesService(plan, service) && !cost.coveredBy && (
+                <p>Dia fora do plano ou limite mensal atingido. Valor avulso.</p>
+              )}
               {!choice && member.plan >= 0 && 'Valor conforme a data escolhida.'}
             </div>
           )}

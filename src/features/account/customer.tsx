@@ -9,6 +9,7 @@ import { BookingForm } from '../booking/booking'
 import { services, plans, staff } from '../booking/demo'
 import {
   canMove,
+  serviceGroups,
   discount,
   includesService,
   type Reservation,
@@ -486,6 +487,7 @@ type Appointment = {
 }
 type Subscription = {
   status: string
+  current_period_start: string | null
   current_period_end: string | null
   plans: { name: string } | null
 }
@@ -577,17 +579,16 @@ function Dashboard({
           .order('starts_at', { ascending: false }),
         db
           .from('subscriptions')
-          .select('status,current_period_end,plans(name)')
+          .select('status,current_period_start,current_period_end,plans(name)')
           .eq('client_id', user!.id)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle(),
+          .order('created_at', { ascending: false }),
       ])
       if (!active) return
       if (p.error || a.error || s.error) throw new Error()
       setProfile(p.data)
       setVisits(a.data as unknown as Appointment[])
-      setPlan(s.data as unknown as Subscription | null)
+      const subscriptions = s.data as unknown as Subscription[]
+      setPlan(subscriptions.find((item) => item.status === 'active') ?? subscriptions[0] ?? null)
     }
     load().catch(() => {
       if (active) fail(true)
@@ -641,11 +642,14 @@ function Dashboard({
   if (!profile) return <p role="status">Carregando seus dados…</p>
   const activePlan =
     plan?.status === 'active' &&
+    (!plan.current_period_start || Date.parse(plan.current_period_start) <= now) &&
     (!plan.current_period_end || Date.parse(plan.current_period_end) > now)
       ? plan.plans?.name
       : null
   const current =
     demo.plan === 2 && !demo.duo ? -1 : (demo.plan ?? plans.findIndex((p) => p[0] === activePlan))
+  const paidPlan = plans.findIndex((p) => p[0] === activePlan)
+  const agendaPlan = paidPlan >= 0 ? paidPlan : current
   const planName =
     plans[current]?.[0] ?? (demo.plan === undefined ? activePlan : null) ?? 'Sem plano'
   function update(next: Preview) {
@@ -680,7 +684,7 @@ function Dashboard({
     starts_at: zonedDateTime(v.day, v.time).toISOString(),
     status: v.canceled ? 'canceled' : 'scheduled',
     total_cents: v.total,
-    appointment_services: [{ name: services[v.service].name }],
+    appointment_services: [v.service, ...(v.extras ?? [])].map((i) => ({ name: services[i].name })),
     local: v,
   }))
   const all: Array<Appointment & { local?: Preview['reservations'][number] }> = [
@@ -742,7 +746,7 @@ function Dashboard({
                 key={service}
                 initial={service}
                 member={{
-                  plan: bookingPlan ?? current,
+                  plan: bookingPlan ?? agendaPlan,
                   moving,
                   visits: demo.reservations.filter((r) => r.id !== moving?.id),
                   save: (v) => {
@@ -1012,16 +1016,28 @@ function Dashboard({
                 <>
                   {tab === 'Agenda' && (
                     <div className="member-pass">
-                      <small>{planName}</small>
-                      <h3>{current < 0 ? 'Agendamento avulso' : plans[current][2]}</h3>
+                      <small>
+                        {agendaPlan < 0
+                          ? 'Sem plano'
+                          : paidPlan >= 0
+                            ? 'Plano ativo'
+                            : 'Plano simulado'}
+                      </small>
+                      <h3>{agendaPlan < 0 ? 'Agendamento avulso' : plans[agendaPlan][0]}</h3>
                       <p>
-                        {current < 0
-                          ? 'Escolha o serviço e confira o preço integral antes de confirmar.'
-                          : plans[current][3]}
+                        {agendaPlan < 0 ? (
+                          'Escolha o serviço e pague na barbearia.'
+                        ) : (
+                          <>
+                            {plans[agendaPlan][2]}
+                            <br />
+                            {plans[agendaPlan][3]}
+                          </>
+                        )}
                       </p>
                       <button onClick={() => navigate('Agendar')}>Agendar horário ↗</button>
                       <button className="see-club" onClick={() => navigate('Clube')}>
-                        {current < 0 ? 'Comparar planos' : 'Meu clube'}
+                        {agendaPlan < 0 ? 'Conheça os planos ↗' : 'Meu clube'}
                       </button>
                     </div>
                   )}
@@ -1060,7 +1076,7 @@ function Dashboard({
                             'Avulso'}
                         </b>
                         <p>
-                          {v.local?.coveredBy ? (
+                          {v.local?.coveredBy && !v.total_cents ? (
                             'Incluso'
                           ) : (
                             <>
@@ -1132,15 +1148,33 @@ function Dashboard({
                   ))}
                   {tab === 'Agenda' && (
                     <>
-                      <h3 className="visit-title">Serviços avulsos</h3>
-                      <div className="quick-services">
-                        {services.map((s, i) => (
-                          <button key={s.name} onClick={() => navigate('Agendar', i, -1)}>
-                            {s.name}
-                            <strong>{formatBRL(s.price)} ↗</strong>
-                          </button>
-                        ))}
-                      </div>
+                      {serviceGroups(agendaPlan).map((group) => (
+                        <section key={group.title}>
+                          <h3 className="visit-title">{group.title}</h3>
+                          <div className="quick-services">
+                            {group.items.map((i) => {
+                              const s = services[i]
+                              return (
+                                <button key={s.name} onClick={() => navigate('Agendar', i)}>
+                                  {s.name}
+                                  <strong>
+                                    {group.included ? (
+                                      formatBRL(0)
+                                    ) : agendaPlan < 0 ? (
+                                      formatBRL(s.price)
+                                    ) : (
+                                      <>
+                                        <s>{formatBRL(s.price)}</s> {formatBRL(discount(s.price))}
+                                      </>
+                                    )}{' '}
+                                    ↗
+                                  </strong>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </section>
+                      ))}
                     </>
                   )}
                 </>
