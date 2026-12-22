@@ -14,7 +14,6 @@ test('cabeçalho e login', async ({ page }, info) => {
   await page.locator('#plans button').first().click()
   await expect(page.locator('.comparison')).toContainText('economiza')
   await page.locator('#login').click()
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await expect(page.locator('.customer input[name=email]')).toBeVisible()
   await page.keyboard.press('Escape')
   await page.emulateMedia({ reducedMotion: 'reduce' })
