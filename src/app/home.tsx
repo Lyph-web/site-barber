@@ -1,8 +1,8 @@
 'use client'
-import { Customer } from '@/features/account/customer'
+import { Customer, type AccountHandle } from '@/features/account/customer'
 
 import Image from 'next/image'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { gsap } from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { Booking } from '@/features/booking/booking'
@@ -14,7 +14,12 @@ export default function Home() {
   const [menu, setMenu] = useState('')
   const [plan, setPlan] = useState<number | null>(null)
   const [visits, setVisits] = useState(4)
-  const [booking, book] = useState<number | null>(null)
+  const account = useRef<AccountHandle>(null)
+  const [booking, setBooking] = useState<number | null>(null)
+  function book(service: number) {
+    if (signed && account.current) account.current.schedule(service)
+    else setBooking(service)
+  }
   useEffect(() => {
     const dismiss = (e: Event) => {
       if (e.target instanceof Element && !e.target.closest('#login,#toggle')) setMenu('')
@@ -102,25 +107,17 @@ export default function Home() {
             <div className="account">
               <button
                 id="login"
-                onClick={() => setMenu(menu === 'login' ? '' : 'login')}
-                aria-controls="account-options"
-                aria-expanded={menu === 'login'}
+                onClick={() => account.current?.openAccount()}
+                aria-controls="customer-dialog"
+                aria-haspopup="dialog"
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <circle cx="12" cy="7" r="4" />
                   <path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2" />
                 </svg>
                 {signed ? 'Minha área' : 'Login'}
-                <svg className="chevron" viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="m3 6 5 5 5-5" />
-                </svg>
               </button>
-              <Customer
-                open={menu === 'login'}
-                onClose={() => setMenu('')}
-                onBook={() => book(0)}
-                onSession={setSigned}
-              />
+              <Customer onClose={() => setMenu('')} ref={account} onSession={setSigned} />
             </div>
           </div>
           <button
@@ -178,7 +175,7 @@ export default function Home() {
             <div id="plans">
               {plans.map(([name, cents, desc, conditions], i) => {
                 const count = i === 1 ? visits : 4
-                const service = services[[0, 3, 2][i]]
+                const service = services[[0, 3, 3][i]]
                 const difference = count * service.price - cents
                 return (
                   <article key={name} className={i === 1 ? 'selected' : ''}>
@@ -219,6 +216,11 @@ export default function Home() {
                             {difference <= 0 ? ' a menos' : ''} por mês.
                           </b>
                         </div>
+                        {signed && (
+                          <button onClick={() => account.current?.club(i)}>
+                            Ver no meu clube →
+                          </button>
+                        )}
                       </div>
                     )}
                   </article>
@@ -315,7 +317,7 @@ export default function Home() {
         <p>Estudo visual / Fotos de IA, profissionais, preços e agenda fictícios</p>
       </footer>
 
-      {booking !== null && <Booking initial={booking} onClose={() => book(null)} />}
+      {booking !== null && <Booking initial={booking} onClose={() => setBooking(null)} />}
     </>
   )
 }

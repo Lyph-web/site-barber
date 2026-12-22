@@ -85,7 +85,7 @@ header {
     radial-gradient(ellipse at 95% 120%, #542e0b66, transparent 45%),
     linear-gradient(105deg, #000 8%, #0e0906 35%, #050302 70%, #120c05);
 }
-header .bar > a {
+header > .bar > a {
   display: flex;
   align-items: center;
   align-self: stretch;
@@ -94,7 +94,7 @@ header .bar > a {
   padding-left: 2.5vw;
   mix-blend-mode: screen;
 }
-header .bar > a .logo {
+header > .bar > a .logo {
   flex: none;
   mask-image: linear-gradient(to right, black 67%, transparent 99%);
   pointer-events: none;
@@ -572,6 +572,7 @@ button:disabled {
     display: none;
   }
   header:has(#toggle[aria-expanded='true']) nav {
+    margin-inline: -5vw;
     display: grid;
     position: absolute;
     inset: 100% 0 auto;
@@ -727,16 +728,16 @@ button:disabled {
     scroll-behavior: smooth;
   }
 }
-header .bar {
+header > .bar {
   height: clamp(102px, 8.6vw, 128px);
 }
-header .bar .logo {
+header > .bar > a .logo {
   width: clamp(280px, 23.5vw, 350px);
   margin-left: -30%;
   position: relative;
   top: -7px;
 }
-header .bar > a {
+header > .bar > a {
   width: clamp(208px, 17.4vw, 260px);
 }
 header nav {
@@ -748,7 +749,7 @@ header nav {
   align-items: center;
   gap: clamp(14px, 2vw, 34px);
 }
-.account {
+header > .bar {
   position: relative;
 }
 #login {
@@ -762,41 +763,6 @@ header nav {
   color: var(--gold);
   stroke-width: 1.7;
 }
-#login .chevron {
-  width: 14px;
-}
-#login[aria-expanded='true'] .chevron {
-  transform: rotate(180deg);
-}
-#account-options {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
-  width: 280px;
-  padding: 20px;
-  background: #151311;
-  border: 1px solid #665334;
-  border-radius: 10px;
-  box-shadow: 0 15px 45px #0009;
-}
-#account-options p {
-  font-size: 14px;
-  margin: 5px 0 15px;
-  color: #e3dbcf;
-}
-#account-options .btn {
-  display: flex;
-  min-height: 44px;
-}
-#account-options .secondary {
-  margin-top: 8px;
-  background: transparent;
-  color: var(--gold);
-  border: 1px solid #a58445;
-}
-#account-options .secondary:hover {
-  background: #332b1a;
-}
 @media (max-width: 1120px) {
   header .outline {
     display: none;
@@ -806,13 +772,13 @@ header nav {
   }
 }
 @media (max-width: 800px) {
-  header .bar {
+  header > .bar {
     height: 84px;
   }
-  header .bar > a {
+  header > .bar > a {
     width: 145px;
   }
-  header .bar .logo {
+  header > .bar > a .logo {
     width: 222px;
     margin-left: -49px;
     top: -4px;
@@ -828,17 +794,13 @@ header nav {
     font-size: 14px;
     gap: 5px;
   }
-  #account-options {
-    right: -52px;
-    width: min(280px, 90vw);
-  }
 }
 @media (max-width: 365px) {
-  header .bar .logo {
+  header > .bar > a .logo {
     width: 192px;
     margin-left: -43px;
   }
-  header .bar > a {
+  header > .bar > a {
     width: 132px;
   }
   .tools {

@@ -31,14 +31,19 @@ export const services = [
 ]
 export const staff = ['Sem preferência', 'Rafael', 'Diego', 'Lucas', 'Marina']
 export const plans = [
-  ['Clube Light', 8990, '4 cortes por mês', 'De segunda a quarta, com agendamento prioritário.'],
+  ['Clube Light', 8990, '4 cortes por mês', 'Segunda, terça e quarta · Degradê ou social.'],
   [
     'Clube Completo',
     16990,
-    'Corte e barba ilimitados',
-    'Inclui sobrancelha e 10% de desconto em produtos.',
+    'Corte, barba e sobrancelha ilimitados',
+    'Dia livre, de segunda a sábado · Inclui o combo.',
   ],
-  ['Clube Barba', 7990, '4 barbas por mês', 'Inclui toalha quente.'],
+  [
+    'Clube Duo',
+    12990,
+    '4 visitas de corte e barba por mês',
+    'Segunda, terça e quarta · Corte, barba ou combo por visita.',
+  ],
 ] as const
 export type Visit = { day: string; time: string; person: number; service: number }
 export const key = 'barba-grossa-demo-v2'
