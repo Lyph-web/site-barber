@@ -1,5 +1,12 @@
 'use client'
-import { serviceGroups, discount, includesService, quote, type Reservation } from './quote'
+import {
+  extraPercent,
+  serviceGroups,
+  discount,
+  includesService,
+  quote,
+  type Reservation,
+} from './quote'
 import Image from 'next/image'
 import { useRef, useState } from 'react'
 import { addDays } from 'date-fns'
@@ -61,6 +68,7 @@ export function BookingForm({
   const [step, setStep] = useState(0)
   const [service, setService] = useState(initial)
   const plan = member?.plan ?? -1
+  const [coupon, setCoupon] = useState('')
   const [extras, setExtras] = useState<number[]>(member?.moving?.extras ?? [])
   const marina = service === 5 || extras.includes(5)
   const [person, setPerson] = useState(member?.moving?.person ?? (initial === 5 ? 4 : 0))
@@ -163,6 +171,7 @@ export function BookingForm({
       member?.plan ?? -1,
       { service, extras, person: actual, day, time: '' },
       member?.visits ?? [],
+      coupon,
     )
   return (
     <div id="screen" ref={ref}>
@@ -342,7 +351,8 @@ export function BookingForm({
           </p>
           {extras.map((i) => (
             <p key={i}>
-              + {services[i].name} · {formatBRL(discount(price(i, actual)))}
+              + {services[i].name} ·{' '}
+              {formatBRL(plan < 0 ? price(i, actual) : discount(price(i, actual)))}
             </p>
           ))}
           <p>{staff[actual]}</p>
@@ -353,14 +363,38 @@ export function BookingForm({
           )}
           {member && (
             <div className="total">
-              {cost.coveredBy ? (
+              {step === 0 && plan < 0 && (
+                <details>
+                  <summary>Tem um cupom?</summary>
+                  <label>
+                    Código do cupom
+                    <input
+                      value={coupon}
+                      onChange={(e) => setCoupon(e.target.value)}
+                      maxLength={40}
+                    />
+                  </label>
+                  {coupon.trim() && !cost.coupon && (
+                    <p role="status">Cupom inválido ou indisponível.</p>
+                  )}
+                </details>
+              )}
+              {cost.coupon ? (
+                <>
+                  Cupom {cost.coupon} <s>{formatBRL(cost.original!)}</s>
+                </>
+              ) : cost.coveredBy ? (
                 'Incluso · ' + cost.coveredBy
               ) : cost.original && !includesService(plan, service) ? (
                 <>
-                  {cost.planName} · Extra com 20% de desconto <s>{formatBRL(cost.original)}</s>
+                  {cost.planName} · Extra com {extraPercent}% de desconto{' '}
+                  <s>{formatBRL(cost.original)}</s>
                 </>
               ) : (
                 'Avulso · Valor integral'
+              )}
+              {extras.length > 0 && cost.original && (
+                <span>Extras com {extraPercent}% de desconto</span>
               )}
               <strong>Total {formatBRL(cost.total)}</strong>
               {cost.total > 0 && <span>Pagamento na barbearia</span>}

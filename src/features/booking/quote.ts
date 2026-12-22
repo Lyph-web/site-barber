@@ -7,11 +7,27 @@ export type Reservation = Visit & {
   planName?: string
   original?: number
   coveredBy?: string
+  coupon?: string
   canceled?: boolean
 }
 export type Preview = { plan?: number; duo?: boolean; reservations: Reservation[] }
 
-export function quote(plan: number, visit: Visit, reservations: Reservation[]) {
+export const extraPercent = 10
+type Coupon = { code: string; percent: number }
+const coupons: readonly Coupon[] = []
+export function findCoupon(input: string, catalog: readonly Coupon[] = coupons) {
+  const code = input.trim().toUpperCase()
+  return catalog.find(
+    (item) => code !== '' && item.code === code && item.percent > 0 && item.percent <= 100,
+  )
+}
+export function quote(
+  plan: number,
+  visit: Visit,
+  reservations: Reservation[],
+  code = '',
+  catalog: readonly Coupon[] = coupons,
+) {
   const { service, person, day } = visit
   const full = price(service, person)
   const used = reservations.filter(
@@ -24,9 +40,15 @@ export function quote(plan: number, visit: Visit, reservations: Reservation[]) {
   const base = included ? 0 : full
   const additions = (visit.extras ?? []).reduce((sum, i) => sum + price(i, person), 0)
   const original = base + additions
-  const total = planName ? (covered ? base : discount(base)) + discount(additions) : original
+  const coupon = !planName ? findCoupon(code, catalog) : undefined
+  const total = planName
+    ? (covered ? base : discount(base)) + discount(additions)
+    : coupon
+      ? discount(original, coupon.percent)
+      : original
   return {
     total,
+    coupon: coupon?.code,
     original: total < original ? original : undefined,
     planName,
     coveredBy: included ? planName : undefined,
@@ -36,7 +58,8 @@ export function quote(plan: number, visit: Visit, reservations: Reservation[]) {
 export function includesService(plan: number, service: number) {
   return plan === 1 ? service <= 4 : plan === 2 ? service <= 3 : plan === 0 && service <= 1
 }
-export const discount = (value: number) => Math.round(value * 0.8)
+export const discount = (value: number, percent = extraPercent) =>
+  Math.round((value * (100 - percent)) / 100)
 export const canMove = (start: number, now: number) => start - now >= 7 * 86400000
 
 export function serviceGroups(plan: number) {
@@ -49,7 +72,7 @@ export function serviceGroups(plan: number) {
       items: all.filter((i) => includesService(plan, i)),
     },
     {
-      title: 'Extras · Pague na barbearia',
+      title: 'Extras · ' + extraPercent + '% de desconto',
       included: false,
       items: all.filter((i) => !includesService(plan, i)),
     },

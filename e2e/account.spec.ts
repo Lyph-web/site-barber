@@ -102,6 +102,19 @@ test('cadastro, login, consultas pessoais e saída com API de teste', async ({ p
   await page.route('**/rest/v1/subscriptions*', (route) =>
     route.fulfill({
       json: [
+        { status: 'active', current_period_end: '2020-01-01', plans: { name: 'Clube Light' } },
+      ],
+    }),
+  )
+  await page.reload()
+  await expect(dialog.locator('.member-pass')).toContainText('Sem plano')
+  await expect(
+    dialog.locator('.quick-services button').filter({ hasText: 'Sobrancelha' }),
+  ).toContainText('15,00')
+  await page.unroute('**/rest/v1/subscriptions*')
+  await page.route('**/rest/v1/subscriptions*', (route) =>
+    route.fulfill({
+      json: [
         { status: 'canceled' },
         { status: 'active', current_period_end: '2099-01-01', plans: { name: 'Clube Light' } },
       ],
@@ -113,15 +126,19 @@ test('cadastro, login, consultas pessoais e saída com API de teste', async ({ p
   await expect(dialog.locator('.quick-services').first().locator('button')).toHaveCount(2)
   await dialog.locator('.quick-services button').first().click()
   await expect(dialog.locator('.total strong')).toHaveText('Total R$ 0,00')
+  const brow = dialog.locator('.service').filter({ hasText: 'Sobrancelha' })
+  await brow.click()
+  await expect(dialog.locator('.total strong')).toHaveText('Total R$ 13,50')
+  await brow.click()
   await dialog.locator('.service').filter({ hasText: 'Barba completa' }).click()
-  await expect(dialog.locator('.total strong')).toHaveText('Total R$ 32,00')
+  await expect(dialog.locator('.total strong')).toHaveText('Total R$ 36,00')
   await expect(dialog.locator('.total')).toContainText('Pagamento na barbearia')
   await checkLayout('extras')
   await dialog.locator('#next').click()
   await dialog.locator('.grid:not(.days) button').first().click()
   for (let i = 0; i < 3; i++) await dialog.locator('#next').click()
   await expect(dialog.locator('.visit').filter({ hasText: 'Barba completa' })).toContainText(
-    '32,00',
+    '36,00',
   )
   await page.evaluate((id) => localStorage.removeItem('bg-customer-demo-v1:' + id), user.id)
   await page.unroute('**/rest/v1/subscriptions*')
@@ -189,7 +206,7 @@ test('cadastro, login, consultas pessoais e saída com API de teste', async ({ p
     .click()
   await dialog.getByText('Confirmar simulação').click()
   await expect(dialog.locator('.member-pass')).toContainText('Segunda, terça e quarta')
-  await expect(dialog.locator('.extras')).toContainText('32,00')
+  await expect(dialog.locator('.extras')).toContainText('36,00')
   await dialog
     .locator('.member-plans>div')
     .filter({ hasText: 'Clube Duo' })
@@ -205,7 +222,12 @@ test('cadastro, login, consultas pessoais e saída com API de teste', async ({ p
   await dialog.getByText('Confirmar simulação').click()
   await home.click()
   await page.locator('.hero button').click()
-  await expect(dialog.locator('.total')).toContainText('Incluso')
+  await expect(dialog.locator('.total')).toContainText('Valor integral')
+  await brow.click()
+  await dialog.getByText('Tem um cupom?').click()
+  await dialog.getByLabel('Código do cupom').fill('INVALIDO')
+  await expect(dialog.locator('.total strong')).toHaveText('Total R$ 15,00')
+  await expect(dialog.getByText('Cupom inválido ou indisponível.')).toBeVisible()
   await dialog.getByText('Sair da conta').click()
   await expect(dialog).toBeHidden()
   expect(calls).toContain('/auth/v1/logout')

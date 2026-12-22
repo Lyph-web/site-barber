@@ -11,6 +11,7 @@ import {
   canMove,
   serviceGroups,
   discount,
+  extraPercent,
   includesService,
   type Reservation,
   type Preview,
@@ -649,7 +650,7 @@ function Dashboard({
   const current =
     demo.plan === 2 && !demo.duo ? -1 : (demo.plan ?? plans.findIndex((p) => p[0] === activePlan))
   const paidPlan = plans.findIndex((p) => p[0] === activePlan)
-  const agendaPlan = paidPlan >= 0 ? paidPlan : current
+  const agendaPlan = user ? paidPlan : current
   const planName =
     plans[current]?.[0] ?? (demo.plan === undefined ? activePlan : null) ?? 'Sem plano'
   function update(next: Preview) {
@@ -743,7 +744,7 @@ function Dashboard({
                 ← Minha agenda
               </button>
               <BookingForm
-                key={service}
+                key={service + ':' + (bookingPlan ?? agendaPlan)}
                 initial={service}
                 member={{
                   plan: bookingPlan ?? agendaPlan,
@@ -925,7 +926,7 @@ function Dashboard({
                           ? 'Usar valores avulsos'
                           : plans[pending][0] + ' · ' + formatBRL(plans[pending][1]) + '/mês'}
                       </strong>
-                      <p>Válido para as próximas simulações neste navegador.</p>
+                      <p>A simulação não ativa descontos na sua conta.</p>
                       <button
                         onClick={() => {
                           if (change({ ...demo, plan: pending, duo: pending === 2 })) {
@@ -992,7 +993,8 @@ function Dashboard({
                     <div className="extras">
                       <h3>{plans[pending ?? current][0]} · Serviços extras</h3>
                       <p className="hint">
-                        20% de desconto na simulação. Valores com profissional sem preferência.
+                        {extraPercent}% de desconto na simulação. Valores com profissional sem
+                        preferência.
                       </p>
                       {services.map((item, i) =>
                         includesService(pending ?? current, i) ? null : (
@@ -1094,9 +1096,7 @@ function Dashboard({
                               navigate(
                                 'Agendar',
                                 v.local!.service,
-                                plans.findIndex(
-                                  (p) => p[0] === (v.local!.planName ?? v.local!.coveredBy),
-                                ),
+                                v.local!.planName || v.local!.coveredBy ? undefined : -1,
                                 v.local,
                               )
                             }
