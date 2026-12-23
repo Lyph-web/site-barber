@@ -44,6 +44,7 @@ Cada fase termina com algo funcionando, testado e enviado ao GitHub. Arquitetura
 
 - [ ] Função `available_slots` + exclusion constraint contra horário duplicado
 - [ ] Wizard: unidade → barbeiro/sem preferência → serviços → data/hora → resumo
+- [ ] Na escolha do profissional, tocar ou clicar no nome abre a foto ampliada e o nome do barbeiro antes da confirmação. O cliente pode voltar à lista e ver outras fotos sem perder as escolhas do agendamento. Carregar a foto sob demanda e mostrar as iniciais quando faltar imagem.
 - [ ] Meus agendamentos: próximos/anteriores, remarcar, cancelar (com tolerância), avaliar
 - [ ] Testes de unidade das regras + E2E do fluxo completo
 
@@ -56,11 +57,13 @@ Cada fase termina com algo funcionando, testado e enviado ao GitHub. Arquitetura
 
 ## Fase 7: Painel admin
 
+- [x] Login em `/admin` com segundo fator e permissões por função e unidade
 - [ ] Agenda do dia/semana por barbeiro (visual de calendário, arrastar para remarcar)
 - [ ] Marcar atendido/falta, encaixe manual
 - [ ] CRUD: serviços, planos, barbeiros, unidades, horários de trabalho, bloqueios
+- [ ] Em Equipe, clicar no nome abre a ficha individual do barbeiro. Só o proprietário com segundo fator validado pode adicionar, trocar ou remover a foto exibida no agendamento. Verificar essa permissão no banco e no armazenamento. Os demais perfis só podem visualizar a foto publicada.
 - [ ] Clientes: busca, histórico, assinatura
-- [ ] Dashboard: agendamentos, ocupação, assinantes ativos, receita (simulada)
+- [x] Painel responsivo com próximos agendamentos, ocupação, assinantes ativos e mensalidades recebidas conforme as permissões
 
 ## Fase 8: Notificações, PWA e qualidade
 
