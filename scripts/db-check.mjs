@@ -51,7 +51,7 @@ await db.exec(`
   alter default privileges in schema public grant all on tables to anon, authenticated;
   create table auth.users (
     id uuid primary key default gen_random_uuid(),
-    email text,
+    email text, email_confirmed_at timestamptz default now(), deleted_at timestamptz,
     raw_user_meta_data jsonb default '{}'
   );
   create table auth.sessions(id uuid primary key,user_id uuid);
@@ -221,5 +221,119 @@ assert.equal((await as('authenticated', C2, 'select id from profiles')).length, 
 await db.exec(`update profiles set role='owner' where id='${C2}'; delete from auth.sessions`)
 assert.equal((await panel()).status, 'mfa')
 ok('barbeiro e sessão revogada sem acesso ao painel')
+
+const day = "(now() at time zone 'America/Sao_Paulo')::date"
+const agenda = async (sub = C2) =>
+  (await as('authenticated', sub, 'select public.admin_agenda(' + day + ') as response'))[0]
+    .response
+const change = async (data, sub = C2) =>
+  (
+    await as(
+      'authenticated',
+      sub,
+      "select public.admin_agenda_change('" + JSON.stringify(data) + "') as response",
+    )
+  )[0].response.status
+await rejects(as('anon', null, 'select public.admin_agenda(current_date)'), /permission denied/)
+await rejects(as('anon', null, "select public.admin_agenda_change('{}')"), /permission denied/)
+assert.equal((await agenda()).status, 'denied')
+assert.equal(await change({ action: 'create' }), 'denied')
+await db.exec("insert into auth.sessions values ('" + C2 + "','" + C2 + "'); set test.aal='aal1'")
+assert.equal((await agenda()).status, 'denied')
+assert.equal(await change({ action: 'create' }), 'denied')
+await db.exec("set test.aal='aal2'")
+assert.equal((await agenda(C1)).status, 'denied')
+ok('agenda bloqueada para visitante, cliente, sessão revogada e acesso sem segundo fator')
+const first = (await agenda()).data
+assert.equal(first.visits.length, 2)
+assert.ok(!JSON.stringify(first).includes('@'))
+const otherVisit = first.visits.find((v) => v.unitId !== UNIT)
+await db.exec("update profiles set role='manager' where id='" + C2 + "'")
+const managed = (await agenda()).data
+assert.equal(managed.visits.length, 1)
+assert.ok(managed.staff.every((s) => s.unitId === UNIT))
+assert.equal(await change({ ...otherVisit, action: 'cancel' }), 'stale')
+assert.equal(await change({ unitId: otherVisit.unitId, action: 'create' }), 'denied')
+ok('gerente só lê e opera na própria unidade')
+const tomorrow = (await q('select (' + day + '+1)::text as d'))[0].d
+await db.exec(
+  "insert into working_hours(staff_id,unit_id,weekday,start_time,end_time) values ('" +
+    BARBER +
+    "','" +
+    UNIT +
+    "',extract(dow from date '" +
+    tomorrow +
+    "'),'09:00','18:00')",
+)
+const service = managed.staff.find((s) => s.id === BARBER).services[0]
+const booking = {
+  staffId: BARBER,
+  unitId: UNIT,
+  serviceId: service.id,
+  email: 'c1@example.com',
+  day: tomorrow,
+  time: '10:00',
+  action: 'create',
+  amount: 1,
+}
+assert.equal(await change({ ...booking, time: '10:01' }), 'invalid')
+assert.equal(await change({ ...booking, time: '23:30' }), 'unavailable')
+assert.equal(await change({ ...booking, email: 'outro@example.com' }), 'client')
+assert.equal(await change(booking), 'ok')
+assert.equal(await change(booking), 'conflict')
+const visit = async () => (await agenda()).data.visits.find((v) => v.day === tomorrow)
+const created = await visit()
+assert.equal(created.amount, service.price)
+assert.equal(created.services[0].price, service.price)
+assert.equal(await change({ ...created, action: 'start' }), 'invalid')
+assert.equal(await change({ ...created, action: 'reschedule', time: '14:30' }), 'ok')
+assert.equal(await change({ ...created, action: 'cancel' }), 'stale')
+assert.equal((await visit()).time, '14:30')
+assert.equal(await change({ ...(await visit()), action: 'cancel' }), 'ok')
+assert.equal((await visit()).status, 'canceled')
+ok(
+  'encaixe avulso em meia hora, preço do banco, conflito, remarcação, versão vencida e cancelamento',
+)
+const at = managed.visits[0]
+await db.exec(
+  "update appointments set starts_at=now(),ends_at=now()+interval '1 minute' where id='" +
+    at.id +
+    "'",
+)
+const current = async () => (await agenda()).data.visits.find((v) => v.id === at.id)
+
+assert.equal(await change({ ...(await current()), action: 'start' }), 'ok')
+assert.equal((await current()).status, 'in_progress')
+assert.equal(await change({ ...(await current()), action: 'cancel' }), 'invalid')
+assert.equal(await change({ ...(await current()), action: 'complete' }), 'ok')
+assert.equal((await current()).status, 'completed')
+ok('início e conclusão seguem a ordem correta')
+assert.equal(await change(booking), 'ok')
+const another = (await agenda()).data.visits.find(
+  (v) => v.day === tomorrow && v.status === 'scheduled',
+)
+await db.exec(
+  "update appointments set origin='plan', subscription_id=(select id from subscriptions limit 1) where id='" +
+    another.id +
+    "';update plan_rules set allowed_weekdays='{}'",
+)
+const planned = async () => (await agenda()).data.visits.find((v) => v.id === another.id)
+assert.equal(await change({ ...(await planned()), action: 'reschedule', time: '11:00' }), 'plan')
+await db.exec(
+  "update plan_rules set allowed_weekdays='{0,1,2,3,4,5,6}';insert into time_off(staff_id,starts_at,ends_at) values ('" +
+    BARBER +
+    "','" +
+    tomorrow +
+    " 12:00-03','" +
+    tomorrow +
+    " 14:00-03')",
+)
+assert.equal(
+  await change({ ...(await planned()), action: 'reschedule', time: '12:30' }),
+  'unavailable',
+)
+assert.equal(await change({ ...(await planned()), action: 'reschedule', time: '14:00' }), 'ok')
+assert.equal((await planned()).plan, 'Clube Light')
+ok('remarcação preserva plano e respeita dias e horários bloqueados')
 
 console.log(`\n${passed} verificações passaram.`)
