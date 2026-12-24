@@ -14,7 +14,7 @@ import { btree_gist } from '@electric-sql/pglite/contrib/btree_gist'
 
 const root = join(import.meta.dirname, '..', 'supabase')
 const db = new PGlite({ extensions: { btree_gist } })
-const q = async (sql) => (await db.query(sql)).rows
+const q = async (sql, params) => (await db.query(sql, params)).rows
 let passed = 0
 const ok = (label) => {
   passed++
@@ -26,12 +26,12 @@ const C2 = '22222222-2222-4222-8222-222222222222'
 const BARBER = '00000000-0000-4000-b000-000000000002'
 const UNIT = '00000000-0000-4000-a000-000000000001'
 
-async function as(role, sub, sql) {
+async function as(role, sub, sql, params) {
   await db.exec(
     `select set_config('request.jwt.claim.sub', '${sub ?? ''}', false); set role ${role};`,
   )
   try {
-    return await q(sql)
+    return await q(sql, params)
   } finally {
     await db.exec('reset role')
   }
@@ -335,5 +335,154 @@ assert.equal(
 assert.equal(await change({ ...(await planned()), action: 'reschedule', time: '14:00' }), 'ok')
 assert.equal((await planned()).plan, 'Clube Light')
 ok('remarcação preserva plano e respeita dias e horários bloqueados')
+
+console.log('Gestão de clientes')
+const rpc = async (sub, sql, params) =>
+  (await as(sub ? 'authenticated' : 'anon', sub, 'select public.' + sql + ' as result', params))[0]
+    .result
+const list = (filters = {}, sub = C2) =>
+  rpc(sub, 'admin_clients($1::jsonb)', [JSON.stringify({ page: 1, ...filters })])
+const detail = (id, page = 1, sub = C2) => rpc(sub, 'admin_client($1::uuid, $2::int)', [id, page])
+const save = (input, sub = C2) => rpc(sub, 'admin_client_save($1::jsonb)', [JSON.stringify(input)])
+const lead = { name: "Teste D'Ávila", email: 'contato@example.com', phone: '11900001111' }
+const checkBlocked = async (sub) => {
+  assert.deepEqual(await list({}, sub), { status: 'denied' })
+  assert.deepEqual(await detail(C1, 1, sub), { status: 'denied' })
+  assert.deepEqual(await save(lead, sub), { status: 'denied' })
+}
+await rejects(list({}, null), /permission denied/)
+await rejects(detail(C1, 1, null), /permission denied/)
+await rejects(save(lead, null), /permission denied/)
+await db.exec(`insert into auth.sessions values ('${C1}','${C1}')`)
+await checkBlocked(C1)
+await db.exec(`update profiles set role='barber' where id='${C2}'`)
+await checkBlocked(C2)
+await db.exec(`update profiles set role='owner' where id='${C2}'; set test.aal='aal1'`)
+await checkBlocked(C2)
+await db.exec(`set test.aal='aal2'; delete from auth.sessions where user_id='${C2}'`)
+await checkBlocked(C2)
+ok('lista, ficha e edição recusam visitante, cliente, barbeiro, sessão revogada e acesso sem MFA')
+
+await db.exec(`
+  insert into auth.sessions values ('${C2}', '${C2}');
+  update appointments set status='completed' where id='${otherVisit.id}';
+  insert into appointments(client_id,staff_id,unit_id,starts_at,ends_at,status,notes)
+    select '${C1}', '${BARBER}', '${UNIT}', now()-n*interval '1 day',
+      now()-n*interval '1 day'+interval '30 minutes','completed','nota privada'
+    from generate_series(1,6) n;
+  insert into auth.users(email,raw_user_meta_data)
+    select 'teste'||n||'@example.com',jsonb_build_object('full_name','Pessoa '||n)
+    from generate_series(1,7) n;
+  insert into appointments(client_id,staff_id,unit_id,starts_at,ends_at,status)
+    select id,'${otherVisit.staffId}','${otherVisit.unitId}',now()-interval '2 days',
+      now()-interval '2 days'+interval '30 minutes','completed'
+    from auth.users where email='teste1@example.com';
+`)
+const outside = (await q("select id from auth.users where email='teste1@example.com'"))[0].id
+const firstPage = (await list()).data
+const nextPage = (await list({ page: 2 })).data
+assert.equal(firstPage.total, 8)
+assert.equal(firstPage.active, 1)
+assert.equal(firstPage.rows.length, 7)
+assert.equal(nextPage.rows.length, 1)
+assert.equal(new Set([...firstPage.rows, ...nextPage.rows].map((r) => r.id)).size, 8)
+assert.equal((await list({ status: 'none' })).data.total, 7)
+assert.equal((await list({ plan: 'Clube Light' })).data.total, 1)
+assert.equal((await list({ status: 'active', plan: 'Clube Completo' })).data.total, 0)
+for (const search of ['CLIENTE UM', '9999900', 'C1@EXAMPLE']) {
+  const result = (await list({ search })).data
+  assert.deepEqual(
+    result.rows.map((r) => r.id),
+    [C1],
+  )
+  assert.doesNotMatch(JSON.stringify(result), /@|11999990000/)
+  assert.match(result.rows[0].maskedPhone, /0000$/)
+}
+ok('paginação sem repetição e filtros por plano, situação e contato com retorno mascarado')
+
+const card = (await detail(C1)).data
+assert.equal(card.email, 'c1@example.com')
+assert.equal(card.phone, '11999990000')
+assert.equal(card.plan, 'Clube Light')
+assert.equal(card.limit, 4)
+assert.equal(card.upcoming.day, tomorrow)
+assert.equal(card.upcoming.time, '14:00')
+assert.equal(card.upcoming.plan, 'Clube Light')
+assert.equal(card.history.length, 5)
+const history = [...card.history, ...(await detail(C1, 2)).data.history]
+assert.equal(history.length, card.historyTotal)
+assert.ok(history.some((v) => v.unit === otherVisit.unit))
+assert.doesNotMatch(JSON.stringify(card), /nota privada|cpf|birth_date|address|provider_ref/)
+ok('ficha do cliente exibe plano, próxima visita e histórico paginado sem dados extras')
+
+assert.equal((await save({ ...lead, email: 'C1@example.com' })).status, 'duplicate')
+assert.equal((await save({ ...lead, phone: '12' })).status, 'invalid')
+assert.equal((await save({ ...lead, email: 'invalido' })).status, 'invalid')
+const createdLead = await save(lead)
+assert.equal(createdLead.status, 'ok')
+assert.equal((await save({ ...lead, email: lead.email.toUpperCase() })).status, 'duplicate')
+assert.equal((await list({ search: 'avila' })).data.total, 1)
+await rejects(
+  as('authenticated', C2, 'select * from barber_private.client_leads'),
+  /permission denied/,
+)
+await rejects(
+  as('authenticated', C1, "select * from barber_private.client_directory('{}',true,null)"),
+  /permission denied/,
+)
+const leadCard = (await detail(createdLead.id)).data
+assert.equal(leadCard.status, 'lead')
+assert.equal((await list({ status: 'lead' })).data.total, 1)
+const leadEdit = { ...lead, id: createdLead.id, updatedAt: leadCard.updatedAt, name: 'Novo nome' }
+assert.equal((await save(leadEdit)).status, 'ok')
+assert.equal((await save(leadEdit)).status, 'stale')
+assert.equal((await detail(createdLead.id)).data.name, 'Novo nome')
+assert.equal((await q('select id from auth.users where email=$1', [lead.email])).length, 0)
+ok('pré-cadastro validado e editável, sem duplicar e-mail nem criar credenciais')
+
+const edit = { id: C1, updatedAt: card.updatedAt, name: 'Novo cliente', phone: '11900002222' }
+await db.exec(`update profiles set role='manager' where id='${C2}'`)
+assert.deepEqual(
+  (await list()).data.rows.map((r) => r.id),
+  [C1],
+)
+for (const search of ['11999990000', 'c1@example.com']) {
+  assert.equal((await list({ search })).data.total, 0)
+}
+for (const id of [outside, createdLead.id]) assert.equal((await detail(id)).data, null)
+const scoped = (await detail(C1)).data
+assert.equal(scoped.phone, null)
+assert.equal(scoped.email, null)
+assert.equal(scoped.used, null)
+assert.equal(scoped.historyTotal, card.historyTotal - 1)
+assert.ok(scoped.history.every((v) => v.unit === at.unit))
+assert.equal((await save(edit)).status, 'denied')
+assert.equal((await save(lead)).status, 'denied')
+ok('gerente só consulta clientes e visitas da unidade, sem busca por contato nem acesso à edição')
+
+await db.exec(`update profiles set role='owner' where id='${C2}'`)
+assert.equal((await save(edit)).status, 'ok')
+assert.equal((await save(edit)).status, 'stale')
+const edited = (await detail(C1)).data
+assert.equal(edited.name, edit.name)
+assert.equal(edited.phone, edit.phone)
+await save({ ...edit, updatedAt: edited.updatedAt, role: 'owner', email: 'alterado@example.com' })
+assert.equal((await detail(C1)).data.email, card.email)
+assert.equal((await q(`select role from profiles where id='${C1}'`))[0].role, 'client')
+ok('edição do cliente preserva e-mail, função e alterações concorrentes')
+
+await db.exec(`insert into auth.users(email,email_confirmed_at,raw_user_meta_data)
+  values ('contato@example.com',null,'{"full_name":"Nome da conta"}')`)
+assert.deepEqual(
+  (await list({ search: lead.email })).data.rows.map((r) => r.id),
+  [createdLead.id],
+)
+await db.exec("update auth.users set email_confirmed_at=now() where email='contato@example.com'")
+const matched = (await list({ search: lead.email })).data.rows
+assert.equal(matched.length, 1)
+assert.equal(matched[0].name, 'Nome da conta')
+assert.equal(matched[0].status, 'none')
+assert.equal((await detail(createdLead.id)).data, null)
+ok('ao confirmar o e-mail, a conta substitui o pré-cadastro sem sobrescrever o perfil')
 
 console.log(`\n${passed} verificações passaram.`)
