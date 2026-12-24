@@ -1,5 +1,8 @@
 'use client'
 
+import { useState, useEffect } from 'react'
+import dynamic from 'next/dynamic'
+import type { AgendaProps } from './agenda-model'
 import Image from 'next/image'
 import Link from 'next/link'
 import { formatBRL } from '@/lib/utils/money'
@@ -7,7 +10,10 @@ import { Icon, type IconName } from './icons'
 import type { DashboardData } from './model'
 import s from './dashboard.module.css'
 
-type Props = {
+const Agenda = dynamic(() => import('./agenda'), {
+  loading: () => <p role="status">Abrindo agenda…</p>,
+})
+type Props = Pick<AgendaProps, 'loadWeek' | 'change'> & {
   data: DashboardData
   onRefresh: () => void
   onExit: () => void
@@ -20,10 +26,18 @@ function initials(name: string) {
   return (parts[0].slice(0, 1) + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase()
 }
 
-function Navigation({ plans, onExit }: { plans: boolean; onExit: () => void }) {
+function Navigation({
+  plans,
+  onExit,
+  active,
+}: {
+  plans: boolean
+  onExit: () => void
+  active: string
+}) {
   const links: (readonly [IconName, string, string?])[] = [
     ['grid', 'Visão geral', 'resumo'],
-    ['calendar', 'Agenda', 'atendimentos'],
+    ['calendar', 'Agenda', 'agenda'],
     ['people', 'Clientes'],
     ...(plans ? [['crown', 'Planos', 'assinaturas'] as const] : []),
     ['ticket', 'Cupons'],
@@ -39,7 +53,7 @@ function Navigation({ plans, onExit }: { plans: boolean; onExit: () => void }) {
       <small>Administração</small>
       {links.map(([icon, label, anchor]) =>
         anchor ? (
-          <a key={label} href={'#' + anchor}>
+          <a key={label} aria-current={active === anchor ? 'page' : undefined} href={'#' + anchor}>
             <Icon name={icon} />
             {label}
           </a>
@@ -295,7 +309,35 @@ function Upcoming({ visits }: { visits: DashboardData['upcoming'] }) {
   )
 }
 
-export default function Dashboard({ data, onRefresh, onExit, busy, preview }: Props) {
+export default function Dashboard({
+  data,
+  onRefresh,
+  onExit,
+  busy,
+  preview,
+  loadWeek,
+  change,
+}: Props) {
+  const [active, select] = useState('resumo')
+  useEffect(() => {
+    function navigate() {
+      const target = window.location.hash.slice(1)
+      select(
+        target === 'agenda' || (target === 'assinaturas' && data.role === 'owner')
+          ? target
+          : 'resumo',
+      )
+    }
+    navigate()
+    window.addEventListener('hashchange', navigate)
+    return () => window.removeEventListener('hashchange', navigate)
+  }, [data.role])
+  useEffect(() => {
+    document
+      .getElementById(active === 'agenda' ? 'resumo' : active)
+      ?.scrollIntoView({ block: 'start' })
+  }, [active])
+
   const date = new Date(data.day + 'T12:00:00Z')
   const { role, name, unit, occupancy, appointments, upcoming } = data
   const revenue = role === 'owner' ? data.revenue : null
@@ -331,63 +373,80 @@ export default function Dashboard({ data, onRefresh, onExit, busy, preview }: Pr
         </button>
       </header>
       <div className={s.body}>
-        <Navigation plans={plans !== null} onExit={onExit} />
+        <Navigation active={active} plans={plans !== null} onExit={onExit} />
         <main aria-busy={busy}>
           {preview && <p className={s.demo}>Prévia · Dados fictícios</p>}
-          <div className={s.title}>
-            <small>{unit}</small>
-            <h1>Visão geral</h1>
-            <time dateTime={data.day}>
-              {date.toLocaleDateString('pt-BR', { dateStyle: 'full', timeZone: 'UTC' })}
-            </time>
-            {!preview && (
-              <button type="button" onClick={onRefresh} disabled={busy}>
-                <Icon name="refresh" />
-                {busy ? 'Atualizando…' : 'Atualizar'}
-              </button>
-            )}
-          </div>
-          <div className={s.metrics}>
-            {revenue !== null && (
-              <Metric
-                icon="money"
-                title="Faturamento no mês"
-                value={formatBRL(revenue).replace(/,00$/, '')}
-                detail="Mensalidades pagas"
-              />
-            )}
-            <Metric
-              icon="calendar"
-              title="Agendamentos hoje"
-              value={appointments}
-              detail={upcoming.length ? 'Próximo às ' + upcoming[0].time : 'Sem horários a seguir'}
+          {active === 'agenda' ? (
+            <Agenda
+              today={data.day}
+              preview={preview}
+              loadWeek={loadWeek}
+              change={async (input) => {
+                const outcome = await change(input)
+                if (outcome === 'ok') onRefresh()
+                return outcome
+              }}
             />
-            {plans && (
-              <Metric
-                icon="crown"
-                title="Assinantes ativos"
-                value={total}
-                detail={plans.length === 1 ? '1 plano' : plans.length + ' planos'}
-              />
-            )}
-            <Metric
-              icon="chart"
-              title="Ocupação do dia"
-              value={
-                occupancy === null
-                  ? '—'
-                  : occupancy.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%'
-              }
-              detail={occupancy === null ? 'Sem expediente' : 'Tempo reservado'}
-            />
-          </div>
-          {(revenue !== null || plans) && (
-            <div className={s.charts}>
-              {revenue !== null && <Revenue data={data} date={date} />}
-              {plans && <Memberships plans={plans} total={total} />}
-            </div>
+          ) : (
+            <>
+              <div className={s.title}>
+                <small>{unit}</small>
+                <h1>Visão geral</h1>
+                <time dateTime={data.day}>
+                  {date.toLocaleDateString('pt-BR', { dateStyle: 'full', timeZone: 'UTC' })}
+                </time>
+                {!preview && (
+                  <button type="button" onClick={onRefresh} disabled={busy}>
+                    <Icon name="refresh" />
+                    {busy ? 'Atualizando…' : 'Atualizar'}
+                  </button>
+                )}
+              </div>
+              <div className={s.metrics}>
+                {revenue !== null && (
+                  <Metric
+                    icon="money"
+                    title="Faturamento no mês"
+                    value={formatBRL(revenue).replace(/,00$/, '')}
+                    detail="Mensalidades pagas"
+                  />
+                )}
+                <Metric
+                  icon="calendar"
+                  title="Agendamentos hoje"
+                  value={appointments}
+                  detail={
+                    upcoming.length ? 'Próximo às ' + upcoming[0].time : 'Sem horários a seguir'
+                  }
+                />
+                {plans && (
+                  <Metric
+                    icon="crown"
+                    title="Assinantes ativos"
+                    value={total}
+                    detail={plans.length === 1 ? '1 plano' : plans.length + ' planos'}
+                  />
+                )}
+                <Metric
+                  icon="chart"
+                  title="Ocupação do dia"
+                  value={
+                    occupancy === null
+                      ? '—'
+                      : occupancy.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%'
+                  }
+                  detail={occupancy === null ? 'Sem expediente' : 'Tempo reservado'}
+                />
+              </div>
+              {(revenue !== null || plans) && (
+                <div className={s.charts}>
+                  {revenue !== null && <Revenue data={data} date={date} />}
+                  {plans && <Memberships plans={plans} total={total} />}
+                </div>
+              )}
+              <Upcoming visits={upcoming} />
+            </>
           )}
-          <Upcoming visits={upcoming} />
         </main>
       </div>
     </div>

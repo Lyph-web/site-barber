@@ -154,9 +154,7 @@
   color: var(--gold);
   background: #292520;
 }
-.dashboard:not(:has(section:target)) .nav a:first-of-type,
-.dashboard:has(.agenda:target) .nav a[href='#atendimentos'],
-.dashboard:has(.panel:target) .nav a[href='#assinaturas'] {
+.dashboard .nav a[aria-current] {
   background: var(--gold);
   color: var(--ink);
   font-weight: 800;
@@ -550,9 +548,7 @@
     width: 22px;
     height: 22px;
   }
-  .dashboard:not(:has(section:target)) .nav a:first-of-type,
-  .dashboard:has(.agenda:target) .nav a[href='#atendimentos'],
-  .dashboard:has(.panel:target) .nav a[href='#assinaturas'] {
+  .dashboard .nav a[aria-current] {
     border-color: var(--gold);
     background: transparent;
     color: var(--gold);

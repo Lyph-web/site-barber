@@ -7,6 +7,7 @@ import Link from 'next/link'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getSupabaseConfig, publicEnv } from '@/lib/env'
 import { closeSession, openSession, readPanel } from './session'
+import type { AgendaChange, AgendaData, AgendaResult } from './agenda-model'
 import type { DashboardData } from './model'
 import s from './access.module.css'
 
@@ -126,6 +127,12 @@ export default function AdminAccess() {
   const heading = useRef<HTMLHeadingElement>(null)
   const leave = useCallback((reason = '') => {
     ++attempt.current
+    if (['#resumo', '#assinaturas', '#agenda'].includes(window.location.hash))
+      window.history.replaceState(
+        window.history.state,
+        '',
+        window.location.pathname + window.location.search,
+      )
     const old = client.current
     client.current = null
     setPanel(undefined)
@@ -169,6 +176,38 @@ export default function AdminAccess() {
     }
   }, [panel, step, preview, leave])
 
+  const agendaRequest = useCallback(
+    async (name: string, args: Record<string, unknown>) => {
+      const api = client.current
+      if (!api) throw Error()
+      const { data, error, status } = await api
+        .rpc(name, args)
+        .abortSignal(AbortSignal.timeout(15000))
+      if (client.current !== api) throw Error()
+      if (data?.status === 'denied' || status === 401 || status === 403) {
+        leave('Acesso à agenda encerrado. Entre novamente.')
+        throw Error()
+      }
+      if (error || !data) throw Error()
+      return data
+    },
+    [leave],
+  )
+  const loadWeek = useCallback(
+    async (monday: string): Promise<AgendaData> => {
+      const result = await agendaRequest('admin_agenda', { p_start: monday })
+      if (result.status !== 'ready') throw Error()
+      return result.data
+    },
+    [agendaRequest],
+  )
+  const change = useCallback(
+    async (input: AgendaChange): Promise<AgendaResult> => {
+      const result = await agendaRequest('admin_agenda_change', { p_change: input })
+      return result.status
+    },
+    [agendaRequest],
+  )
   async function authorize(api: SupabaseClient) {
     const response = await readPanel(api)
     if (client.current !== api) return
@@ -312,6 +351,8 @@ export default function AdminAccess() {
     return (
       <Dashboard
         data={panel}
+        loadWeek={loadWeek}
+        change={change}
         preview={preview}
         onRefresh={refresh}
         onExit={() => leave()}

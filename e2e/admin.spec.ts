@@ -272,3 +272,119 @@ test.describe('permissões do painel', () => {
     })
   }
 })
+
+test('agenda de demonstração alterna datas, filtra, remarca e altera atendimentos sem rede', async ({
+  page,
+}) => {
+  const calls = await openPanel(page, { status: 'denied' })
+  const demo = page.getByRole('button', { name: 'Ver demonstração' })
+  test.skip(!(await demo.count()), 'Demonstração desativada neste build')
+  await demo.click()
+  await page.getByRole('link', { name: 'Agenda', exact: true }).click()
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await expect(page.getByText('24 registros')).toBeVisible()
+  await page.evaluate(() => document.fonts.ready.then(() => true))
+  await page.screenshot({
+    path: 'test-results/agenda-' + page.viewportSize()?.width + '.png',
+    scale: 'css',
+  })
+  await button('Semana').click()
+  await button('Próxima semana').click()
+  await expect(page.getByText('0 registros')).toBeVisible()
+  await button('Hoje').click()
+  await page.getByLabel('Filtrar por profissional').selectOption({ index: 1 })
+  await expect(page.getByText('6 registros')).toBeVisible()
+  await button('Remarcar').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Horário').selectOption('11:30')
+  await button('Confirmar').click()
+  await expect(dialog.getByRole('alert')).toContainText('reserva')
+  await dialog.getByLabel('Horário').selectOption('17:30')
+  await button('Confirmar').click()
+  await expect(dialog).toHaveCount(0)
+  await button('Iniciar atendimento').click()
+  await button('Confirmar').click()
+  await button('Concluir atendimento').click()
+  await button('Confirmar').click()
+  await page.getByRole('button', { name: /Novo agendamento|Agendar/ }).click()
+  await expect(dialog.locator('input[name=email]')).toHaveCount(0)
+  await dialog.getByLabel('Horário').selectOption('19:30')
+  await button('Confirmar').click()
+  await expect(page.getByText('7 registros')).toBeVisible()
+  await page.getByRole('button', { name: /Cliente de demonstração/ }).click()
+  await button('Cancelar').click()
+  await button('Confirmar').click()
+  await expect(
+    page.getByRole('button', { name: /Cliente de demonstração.*Cancelado/ }),
+  ).toBeVisible()
+  await page.setViewportSize({ width: 320, height: 640 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.getByRole('link', { name: 'Visão geral' }).click()
+  await checkLayout(page)
+  expect(calls).toEqual([])
+})
+test('agenda real só busca a semana selecionada e encerra ao perder permissão', async ({
+  page,
+}) => {
+  test.skip(process.env.MOCK_AUTH !== '1', 'API simulada localmente')
+  await openPanel(page, { status: 'ready', data: example })
+  const weeks: string[] = []
+  await page.route('**/rest/v1/rpc/admin_agenda', (route) => {
+    weeks.push(route.request().postDataJSON().p_start)
+    return route.fulfill({
+      json:
+        weeks.length === 1
+          ? { status: 'ready', data: { staff: [], visits: [] } }
+          : { status: 'denied' },
+    })
+  })
+  await login(page)
+  await page.getByRole('link', { name: 'Agenda', exact: true }).click()
+  await expect(page.getByText(/Nenhum profissional/)).toBeVisible()
+  await page.getByRole('button', { name: /Qua 16/i }).click()
+  await page.getByRole('button', { name: 'Próxima semana' }).click()
+  await expect(page.getByText(/Acesso à agenda encerrado/)).toBeVisible()
+  expect(weeks).toEqual(['2026-12-14', '2026-12-21'])
+})
+
+test('encaixe autenticado confirma o preço no servidor e recarrega a semana e o resumo', async ({
+  page,
+}) => {
+  test.skip(process.env.MOCK_AUTH !== '1', 'API simulada localmente')
+  const calls = await openPanel(page, { status: 'ready', data: example })
+  const staff = {
+    name: 'Equipe teste',
+    unit: 'Unidade',
+    id: randomUUID(),
+    unitId: randomUUID(),
+    services: [{ id: randomUUID(), name: 'Avulso', price: 4500 }],
+  }
+  let loaded = 0
+  await page.route('**/rest/v1/rpc/admin_agenda', (route) => {
+    loaded++
+    return route.fulfill({ json: { status: 'ready', data: { staff: [staff], visits: [] } } })
+  })
+  await page.route('**/rest/v1/rpc/admin_agenda_change', (route) => {
+    const { p_change } = route.request().postDataJSON()
+    expect(p_change).toEqual({
+      action: 'create',
+      staffId: staff.id,
+      unitId: staff.unitId,
+      serviceId: staff.services[0].id,
+      day: example.day,
+      time: '17:30',
+      email,
+    })
+    return route.fulfill({ json: { status: 'ok' } })
+  })
+  await login(page)
+  await page.getByRole('link', { name: 'Agenda', exact: true }).click()
+  await page.getByRole('button', { name: /Novo agendamento|Agendar/ }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel(/E-mail do cliente/).fill(email)
+  await dialog.getByLabel('Horário').selectOption('17:30')
+  await page.getByRole('button', { name: 'Confirmar', exact: true }).click()
+  await expect(page.getByText('Alteração salva.')).toBeVisible()
+  await expect.poll(() => loaded).toBe(2)
+  await expect.poll(() => calls.filter((x) => x === rpc).length).toBe(2)
+})
