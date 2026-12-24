@@ -18,7 +18,91 @@ const Dashboard = dynamic(() => import('./dashboard'), {
   ),
 })
 type Step = 'login' | 'reset' | 'enroll' | 'verify'
-type Factor = { id: string; qr?: string; secret?: string }
+type Factor = { id: string; qr?: string; secret?: string; pending?: boolean }
+
+function Setup({ secret, qr }: { secret: string; qr?: string }) {
+  const [manual, setManual] = useState(
+    () => !qr || window.matchMedia('(max-width: 700px), (pointer: coarse)').matches,
+  )
+  const [visible, show] = useState(false)
+  const [feedback, report] = useState('')
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(secret)
+      report('Chave copiada. Cole no autenticador e depois limpe a área de transferência.')
+    } catch {
+      show(true)
+      report('Selecione a chave abaixo e copie manualmente.')
+    }
+  }
+  return (
+    <>
+      <div className={s.methods} role="group" aria-label="Onde está o aplicativo autenticador?">
+        <button type="button" aria-pressed={manual} onClick={() => setManual(true)}>
+          Neste celular
+        </button>
+        {qr && (
+          <button
+            type="button"
+            aria-pressed={!manual}
+            onClick={() => {
+              show(false)
+              setManual(false)
+            }}
+          >
+            QR em outra tela
+          </button>
+        )}
+      </div>
+      {manual ? (
+        <>
+          <p>
+            1. Copie a chave e abra o <strong>Google Authenticator</strong> ou outro app
+            autenticador sem fechar esta aba.
+          </p>
+          <div className={s.methods}>
+            <button type="button" onClick={copy}>
+              Copiar chave
+            </button>
+            <button type="button" aria-expanded={visible} onClick={() => show(!visible)}>
+              {visible ? 'Ocultar' : 'Mostrar'} chave
+            </button>
+          </div>
+          <p role="status">{feedback}</p>
+          {visible && <code translate="no">{secret}</code>}
+          <p>
+            2. No app, toque em <strong>+</strong> e escolha inserir uma chave. Use o nome{' '}
+            <strong>Barba Grossa</strong>, cole a chave, escolha <strong>Baseado em tempo</strong> e
+            salve.
+          </p>
+        </>
+      ) : (
+        qr && (
+          <>
+            <p>
+              1. Abra o aplicativo autenticador no celular e toque em <strong>+</strong>. Escolha
+              ler um QR code.
+            </p>
+            <Image
+              className={s.qr}
+              unoptimized
+              src={qr}
+              width={208}
+              height={208}
+              alt="QR code para cadastrar o autenticador"
+              onError={() => setManual(true)}
+            />
+            <p>2. Aponte o leitor do aplicativo para esta tela e salve a conta Barba Grossa.</p>
+          </>
+        )
+      )}
+      <p className={s.hint}>
+        3. Volte a esta aba e digite os seis números exibidos no app. Não compartilhe a chave, o QR
+        ou o código.
+      </p>
+    </>
+  )
+}
 const titles = {
   login: 'Acesso da equipe',
   reset: 'Redefinir senha',
@@ -99,9 +183,12 @@ export default function AdminAccess() {
     const { data, error } = await api.auth.mfa.listFactors()
     if (error) throw error
     if (client.current !== api) return
-    const id = data.totp[0]?.id
-    setFactor(id ? { id } : undefined)
-    setStep(id ? 'verify' : 'enroll')
+    const confirmed = data.totp[0]
+    const pending = data.all.find((f) => f.factor_type === 'totp' && f.status === 'unverified')
+    setFactor(
+      confirmed ? { id: confirmed.id } : pending ? { id: pending.id, pending: true } : undefined,
+    )
+    setStep(confirmed || pending ? 'verify' : 'enroll')
   }
 
   async function refresh() {
@@ -159,6 +246,13 @@ export default function AdminAccess() {
       const api = client.current
       if (!api) return leave()
       if (step === 'enroll') {
+        if (factor?.pending) {
+          const { error } = await api.auth.mfa.unenroll({ factorId: factor.id })
+          if (n !== attempt.current) return
+          if (error && error.code !== 'mfa_factor_not_found')
+            return leave('Entre novamente para conferir o estado do autenticador.')
+          setFactor(undefined)
+        }
         const { data, error } = await api.auth.mfa.enroll({
           factorType: 'totp',
           issuer: 'Barba Grossa',
@@ -168,19 +262,29 @@ export default function AdminAccess() {
           notice('Não foi possível configurar o autenticador. Tente novamente em instantes.')
           return
         }
-        setFactor({ id: data.id, qr: data.totp.qr_code, secret: data.totp.secret })
+        const qr = data.totp.qr_code?.replace(
+          /^(data:image\/svg\+xml;[^,]*,)(<svg[\s\S]*|<\?xml[\s\S]*)$/,
+          (_, prefix, svg) => prefix + encodeURIComponent(svg),
+        )
+        setFactor({ id: data.id, qr, secret: data.totp.secret })
         setStep('verify')
         return
       }
       if (!factor) return leave()
       const { error } = await api.auth.mfa.challengeAndVerify({
         factorId: factor.id,
-        code: String(values.get('code')),
+        code: String(values.get('code')).replace(/\s/g, ''),
       })
       form.reset()
       if (n !== attempt.current) return
       if (error) {
-        notice('Código inválido ou expirado. Confira o aplicativo e tente novamente.')
+        if (error.code === 'mfa_factor_not_found')
+          return leave('A configuração expirou. Entre novamente para configurar o autenticador.')
+        notice(
+          error.status === 429
+            ? 'Aguarde um pouco antes de tentar novamente.'
+            : 'Código inválido ou expirado. Use o próximo código da conta Barba Grossa no app e confira a hora automática do celular.',
+        )
         return
       }
       setFactor(undefined)
@@ -290,37 +394,38 @@ export default function AdminAccess() {
               )}
               {step === 'enroll' && (
                 <p>
-                  O painel exige verificação em duas etapas. Abra um aplicativo autenticador para
-                  configurar sua conta. Depois, use o código do aplicativo em cada acesso.
+                  {factor?.pending && 'Ao continuar, a configuração pendente será substituída. '}
+                  Use o Google Authenticator ou outro aplicativo autenticador. No mesmo celular,
+                  você pode copiar a chave sem usar a câmera. O aplicativo gera o código de seis
+                  dígitos.
                 </p>
               )}
               {step === 'verify' && factor && (
                 <>
-                  {factor.qr ? (
+                  {factor.secret ? (
+                    <Setup secret={factor.secret} qr={factor.qr} />
+                  ) : factor.pending ? (
                     <>
                       <p>
-                        Leia o QR code no aplicativo autenticador. Não compartilhe a imagem ou a
-                        chave.
+                        Falta confirmar o autenticador. Se já salvou Barba Grossa no aplicativo,
+                        digite o código de seis dígitos que ele mostra.
                       </p>
-                      <Image
-                        className={s.qr}
-                        unoptimized
-                        src={factor.qr}
-                        width={166}
-                        height={166}
-                        alt="QR code para cadastrar o autenticador"
-                      />
-                      <details>
-                        <summary>Estou usando o mesmo celular</summary>
-                        <p>
-                          Adicione uma conta no aplicativo com esta chave e selecione o modo baseado
-                          em tempo.
-                        </p>
-                        <code>{factor.secret}</code>
-                      </details>
+                      <button
+                        type="button"
+                        className={s.secondary}
+                        onClick={() => {
+                          notice('')
+                          setStep('enroll')
+                        }}
+                      >
+                        Não tenho o código · Configurar de novo
+                      </button>
                     </>
                   ) : (
-                    <p>Digite o código de seis dígitos do seu aplicativo autenticador.</p>
+                    <p>
+                      Abra a conta Barba Grossa no aplicativo autenticador e digite os seis dígitos
+                      exibidos.
+                    </p>
                   )}
                   <label htmlFor="code">Código do autenticador</label>
                   <input
@@ -328,8 +433,9 @@ export default function AdminAccess() {
                     name="code"
                     autoComplete="one-time-code"
                     inputMode="numeric"
-                    pattern="[0-9]{6}"
-                    maxLength={6}
+                    pattern="[0-9]{3}\s?[0-9]{3}"
+                    maxLength={7}
+                    placeholder="000 000"
                     required
                   />
                 </>
@@ -355,9 +461,14 @@ export default function AdminAccess() {
             </button>
           ) : (
             allowDemo && (
-              <button className={s.secondary} disabled={busy} onClick={demo}>
-                Ver demonstração
-              </button>
+              <>
+                <button className={s.secondary} disabled={busy} onClick={demo}>
+                  Ver demonstração
+                </button>
+                <p className={s.demoNote}>
+                  A demonstração usa dados fictícios e não valida o acesso da equipe.
+                </p>
+              </>
             )
           )}
         </div>

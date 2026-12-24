@@ -183,9 +183,42 @@ test.describe('permissões do painel', () => {
     )
     await login(page)
     await page.getByRole('button', { name: 'Configurar autenticador' }).click()
+    const manual = page.getByRole('button', { name: 'Neste celular' })
+    const mobile = (page.viewportSize()?.width ?? 0) < 700
+    await expect(manual).toHaveAttribute('aria-pressed', String(mobile))
+    await page.getByRole('button', { name: 'QR em outra tela' }).click()
     await expect(page.getByAltText(/QR code/)).toBeVisible()
-    await page.getByText('Estou usando o mesmo celular').click()
+    await manual.click()
+    await expect(page.locator('code')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Mostrar chave' }).click()
     await expect(page.locator('code')).toBeVisible()
+    await page.getByRole('button', { name: 'Ocultar chave' }).click()
+    await expect(page.locator('code')).toHaveCount(0)
+    await page.evaluate(() =>
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async () => {
+            throw Error()
+          },
+        },
+      }),
+    )
+    await page.getByRole('button', { name: 'Copiar chave' }).click()
+    await expect(page.getByText(/copie manualmente/)).toBeVisible()
+    await expect(page.locator('code')).toBeVisible()
+    await page.route(
+      '**/auth/v1/factors/' + factor + '/verify',
+      (route) =>
+        route.fulfill({
+          status: 422,
+          json: { code: 'mfa_verification_failed', message: 'invalid' },
+        }),
+      { times: 1 },
+    )
+    await page.getByLabel('Código do autenticador').fill(String(randomInt(100000, 1000000)))
+    await page.getByRole('button', { name: 'Confirmar código' }).click()
+    await expect(page.getByText(/Código inválido/)).toBeVisible()
+    await expect(page.locator('#resumo')).toHaveCount(0)
     await page.getByLabel('Código do autenticador').fill(String(randomInt(100000, 1000000)))
     await page.getByRole('button', { name: 'Confirmar código' }).click()
     await checkLayout(page)
@@ -194,4 +227,48 @@ test.describe('permissões do painel', () => {
     await expect(page.getByText(/Acesso restrito/)).toBeVisible()
     await expect(page.locator('#resumo')).toHaveCount(0)
   })
+
+  for (const status of ['verified', 'unverified']) {
+    test('retoma um autenticador ' + status + ' sem duplicar fatores', async ({ page }) => {
+      await openPanel(page, { status: 'mfa' })
+      const id = randomUUID()
+      await page.route('**/auth/v1/user', (route) =>
+        route.fulfill({
+          json: { id: randomUUID(), email, factors: [{ id, factor_type: 'totp', status }] },
+        }),
+      )
+      await login(page)
+      await expect(page.getByLabel('Código do autenticador')).toBeVisible()
+      const restart = page.getByRole('button', { name: /Configurar de novo/ })
+      if (status === 'verified') {
+        await expect(restart).toHaveCount(0)
+        await expect(page.getByRole('button', { name: 'Configurar autenticador' })).toHaveCount(0)
+        return
+      }
+      const ops: string[] = []
+      await page.route('**/auth/v1/factors/' + id, (route) => {
+        ops.push(route.request().method())
+        return route.fulfill({ json: { id } })
+      })
+      await page.route('**/auth/v1/factors', (route) => {
+        ops.push(route.request().method())
+        return route.fulfill({
+          json: { id: randomUUID(), type: 'totp', totp: { secret: randomUUID() } },
+        })
+      })
+      await restart.click()
+      expect(ops).toEqual([])
+      await page.getByRole('button', { name: 'Configurar autenticador' }).click()
+      await expect(page.getByRole('button', { name: 'Copiar chave' })).toBeVisible()
+      expect(ops).toEqual(['DELETE', 'POST'])
+      await page.evaluate(() =>
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } }),
+      )
+      await page.getByRole('button', { name: 'Copiar chave' }).click()
+      await expect(page.getByText(/Chave copiada/)).toBeVisible()
+      await page.getByRole('button', { name: 'Voltar ao login' }).click()
+      await expect(page.locator('code')).toHaveCount(0)
+      await expect(page.locator('#resumo')).toHaveCount(0)
+    })
+  }
 })
