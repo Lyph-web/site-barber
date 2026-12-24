@@ -702,7 +702,7 @@ function Dashboard({
   return (
     <div className="portal-shell">
       <div className="portal-side">
-        <div className="member">
+        <div className="member" data-demo={!user || undefined}>
           <small>Área do cliente</small>
           <strong>
             {user ? 'Olá, ' + profile.full_name.split(' ')[0] : 'Exemplo fictício • Gabriel Souza'}

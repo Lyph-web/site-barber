@@ -415,6 +415,19 @@ dialog.customer.portal {
   .member {
     display: none;
   }
+  .member[data-demo] {
+    display: block;
+    padding: 2px 0 8px;
+    text-align: center;
+    color: var(--gold);
+  }
+  .member[data-demo] small {
+    display: none;
+  }
+  .member[data-demo] strong {
+    font-size: 14px;
+    margin: 0;
+  }
   .portal-nav {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 3px;
