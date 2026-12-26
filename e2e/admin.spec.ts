@@ -388,3 +388,143 @@ test('encaixe autenticado confirma o preço no servidor e recarrega a semana e o
   await expect.poll(() => loaded).toBe(2)
   await expect.poll(() => calls.filter((x) => x === rpc).length).toBe(2)
 })
+
+test('clientes na demonstração: ficha, histórico, filtros, agenda e edição em memória', async ({
+  page,
+}) => {
+  const calls = await openPanel(page, { status: 'denied' })
+  const demo = page.getByRole('button', { name: 'Ver demonstração' })
+  test.skip(!(await demo.count()), 'Demonstração desativada neste build')
+  await demo.click()
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const link = page.getByRole('link', { name: 'Clientes', exact: true })
+  const record = page.getByRole('region', { name: 'Ficha do cliente' })
+  const narrow = (page.viewportSize()?.width ?? 0) < 1131
+  const search = page.getByLabel('Buscar clientes')
+  await link.click()
+  const joao = button('Abrir ficha de João Silva')
+  await expect(joao).toBeVisible()
+  if (!narrow) await expect(record.getByText(/2 de 4 usos/)).toBeVisible()
+  await page.evaluate(() => document.fonts.ready.then(() => true))
+  await page.screenshot({
+    path: 'test-results/lista-' + page.viewportSize()?.width + '.png',
+    scale: 'css',
+    fullPage: true,
+  })
+  await button('Próxima página').click()
+  await expect(joao).toHaveCount(0)
+  await button('Página anterior').click()
+  await expect(joao).toBeVisible()
+  await page.getByLabel('Filtrar por plano').selectOption({ label: 'Clube Light' })
+  await page.getByLabel('Filtrar por assinatura').selectOption('pending')
+  await expect(button('Abrir ficha de Carlos Lima')).toBeVisible()
+  await button('Limpar filtros').click()
+  await search.fill('inexistente@example.com')
+  await expect(page.getByText('Nenhum cliente encontrado.')).toBeVisible()
+  await search.fill('joao.silva@')
+  await joao.click()
+  await expect(record.getByText(/2 de 4 usos/)).toBeVisible()
+  await page.screenshot({
+    path: 'test-results/ficha-' + page.viewportSize()?.width + '.png',
+    scale: 'css',
+    fullPage: true,
+  })
+  await button('Histórico').click()
+  await record.getByRole('button', { name: 'Próxima página' }).click()
+  await expect(record.getByText('6–8 de 8')).toBeVisible()
+  await button('Resumo').click()
+  await button('Novo agendamento').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText(/Cliente · João Silva/)).toBeVisible()
+  await dialog.getByLabel('Horário').selectOption('18:30')
+  await button('Confirmar').click()
+  await expect(page.getByText(/Simulação atualizada/)).toBeVisible()
+  await expect(page.getByRole('button', { name: /João Silva/ })).toHaveCount(2)
+  await link.click()
+  await button('Novo cliente').click()
+  await dialog.getByLabel('Nome completo').fill('Visitante de Teste')
+  await dialog.getByLabel('E-mail').fill('joao.silva@example.com')
+  await button('Salvar cliente').click()
+  await expect(dialog.getByRole('alert')).toContainText('já está cadastrado')
+  await dialog.getByLabel('E-mail').fill('visitante@example.com')
+  await button('Salvar cliente').click()
+  await expect(record.getByRole('heading', { name: 'Visitante de Teste' })).toBeVisible()
+  await expect(button('Novo agendamento')).toHaveCount(0)
+  await expect(button('Copiar link do site')).toBeVisible()
+  await button('Editar cliente').click()
+  await dialog.getByLabel('Nome completo').fill('Visitante atualizado')
+  await button('Salvar alterações').click()
+  await expect(record.getByRole('heading', { name: 'Visitante atualizado' })).toBeVisible()
+  expect(page.url()).not.toContain('visitante')
+  await page.setViewportSize({ width: 320, height: 640 })
+  await expect(button('Lista de clientes')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await button('Lista de clientes').click()
+  await expect(search).not.toBeFocused()
+  await expect(button('Abrir ficha de Visitante atualizado')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  expect(calls).toEqual([])
+})
+for (const role of ['manager', 'owner'] as const) {
+  test('clientes com acesso de ' + role + ' e sessão revogada', async ({ page }) => {
+    test.skip(process.env.MOCK_AUTH !== '1', 'Somente com API local')
+    const calls = await openPanel(page, { status: 'ready', data: { ...example, role } })
+    const row = {
+      id: randomUUID(),
+      name: 'Cliente exemplo',
+      status: 'none',
+      maskedPhone: null,
+      plan: null,
+      lastVisit: null,
+    }
+    let revoked = false
+    await page.route('**/rest/v1/rpc/admin_clients', (route) =>
+      route.fulfill({
+        json: revoked
+          ? { status: 'denied' }
+          : { status: 'ready', data: { total: 1, active: 0, plans: [], rows: [row] } },
+      }),
+    )
+    await page.route('**/rest/v1/rpc/admin_client', (route) =>
+      route.fulfill({
+        json: {
+          status: 'ready',
+          data: {
+            ...row,
+            email: role === 'owner' ? 'cliente@example.com' : null,
+            phone: null,
+            since: example.day,
+            updatedAt: example.day,
+            used: null,
+            limit: null,
+            periodEnd: null,
+            history: [],
+            historyTotal: 0,
+            upcoming: null,
+          },
+        },
+      }),
+    )
+    await login(page)
+    await page.getByRole('link', { name: 'Clientes' }).click()
+    await page.getByRole('button', { name: 'Abrir ficha de Cliente exemplo' }).click()
+    await expect(page.getByText('Nenhum atendimento anterior.')).toBeVisible()
+    for (const name of ['Novo cliente', 'Editar cliente', 'Novo agendamento']) {
+      await expect(page.getByRole('button', { name, exact: true })).toHaveCount(
+        role === 'owner' ? 1 : 0,
+      )
+    }
+    if (role === 'owner') {
+      await page.getByRole('button', { name: 'Editar cliente' }).click()
+      await expect(page.getByRole('dialog').locator('input[type=email]')).toHaveCount(0)
+      await page.getByRole('button', { name: 'Cancelar' }).click()
+    }
+    if ((page.viewportSize()?.width ?? 0) < 1131)
+      await page.getByRole('button', { name: 'Lista de clientes' }).click()
+    revoked = true
+    await page.getByLabel('Buscar clientes').fill('Teste')
+    await expect(page.getByText(/Acesso aos clientes encerrado/)).toBeVisible()
+    await expect(page.getByText('Cliente exemplo')).toHaveCount(0)
+    await expect.poll(() => calls.includes('/auth/v1/logout')).toBe(true)
+  })
+}

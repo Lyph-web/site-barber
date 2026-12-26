@@ -63,7 +63,7 @@ Cada fase termina com algo funcionando, testado e enviado ao GitHub. Arquitetura
 - [ ] Adicionar a opção de arrastar para remarcar mantendo a confirmação
 - [ ] CRUD: serviços, planos, barbeiros, unidades, horários de trabalho, bloqueios
 - [ ] Em Equipe, clicar no nome abre a ficha individual do barbeiro. Só o proprietário com segundo fator validado pode adicionar, trocar ou remover a foto exibida no agendamento. Verificar essa permissão no banco e no armazenamento. Os demais perfis só podem visualizar a foto publicada.
-- [ ] Clientes: busca, histórico, assinatura
+- [x] Clientes com busca e filtros, histórico, assinatura, pré-cadastro, edição de contato e atalho para agendamento avulso
 - [x] Painel responsivo com próximos agendamentos, ocupação, assinantes ativos e mensalidades recebidas conforme as permissões
 
 ## Fase 8: Notificações, PWA e qualidade

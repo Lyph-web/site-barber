@@ -1,7 +1,11 @@
 import { example } from './example'
-import type { AgendaData, AgendaVisit, AgendaProps } from './agenda-model'
+import type { AgendaVisit, AgendaProps } from './agenda-model'
 
-export function createExampleAgenda(today: string): Pick<AgendaProps, 'loadWeek' | 'change'> {
+export type DemoVisit = AgendaVisit & { demoClientId?: string }
+
+export function createExampleAgenda(today: string): Pick<AgendaProps, 'loadWeek' | 'change'> & {
+  visits: DemoVisit[]
+} {
   const services = [
     { id: 'corte', name: 'Corte social', price: 4500 },
     { id: 'barba', name: 'Barba completa', price: 4000 },
@@ -15,7 +19,7 @@ export function createExampleAgenda(today: string): Pick<AgendaProps, 'loadWeek'
     unitId: 'demo',
     services,
   }))
-  const visits: AgendaData['visits'] = []
+  const visits: DemoVisit[] = []
   function add(
     day: string,
     time: string,
@@ -24,6 +28,7 @@ export function createExampleAgenda(today: string): Pick<AgendaProps, 'loadWeek'
     items: AgendaVisit['services'],
     plan: string | null = null,
     status: AgendaVisit['status'] = 'scheduled',
+    demoClientId?: string,
   ) {
     const minutes =
       Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) + (items.length > 1 ? 60 : 30)
@@ -34,6 +39,7 @@ export function createExampleAgenda(today: string): Pick<AgendaProps, 'loadWeek'
       time,
       end,
       client,
+      demoClientId,
       barber,
       services: items,
       plan,
@@ -96,6 +102,7 @@ export function createExampleAgenda(today: string): Pick<AgendaProps, 'loadWeek'
     ),
   )
   return {
+    visits,
     async loadWeek(start) {
       const limit = new Date(start + 'T00:00:00Z')
       limit.setUTCDate(limit.getUTCDate() + 7)
@@ -137,9 +144,16 @@ export function createExampleAgenda(today: string): Pick<AgendaProps, 'loadWeek'
             end: String(Math.floor(end / 60)).padStart(2, '0') + ':' + (end % 60 ? '30' : '00'),
           })
         } else
-          add(day, time, 'Cliente de demonstração', barber, [
-            services.find((x) => x.id === c.serviceId) ?? services[0],
-          ])
+          add(
+            day,
+            time,
+            c.demoClient?.name ?? 'Cliente de demonstração',
+            barber,
+            [services.find((x) => x.id === c.serviceId) ?? services[0]],
+            null,
+            'scheduled',
+            c.demoClient?.id,
+          )
       } else if (v)
         v.status = (
           {

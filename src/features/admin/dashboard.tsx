@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import dynamic from 'next/dynamic'
+import type { ClientsApi } from './clients-model'
 import type { AgendaProps } from './agenda-model'
 import Image from 'next/image'
 import Link from 'next/link'
@@ -10,11 +11,15 @@ import { Icon, type IconName } from './icons'
 import type { DashboardData } from './model'
 import s from './dashboard.module.css'
 
+const Clients = dynamic(() => import('./clients'), {
+  loading: () => <p role="status">Abrindo clientes…</p>,
+})
 const Agenda = dynamic(() => import('./agenda'), {
   loading: () => <p role="status">Abrindo agenda…</p>,
 })
 type Props = Pick<AgendaProps, 'loadWeek' | 'change'> & {
   data: DashboardData
+  clients: ClientsApi
   onRefresh: () => void
   onExit: () => void
   busy: boolean
@@ -38,7 +43,7 @@ function Navigation({
   const links: (readonly [IconName, string, string?])[] = [
     ['grid', 'Visão geral', 'resumo'],
     ['calendar', 'Agenda', 'agenda'],
-    ['people', 'Clientes'],
+    ['people', 'Clientes', 'clientes'],
     ...(plans ? [['crown', 'Planos', 'assinaturas'] as const] : []),
     ['ticket', 'Cupons'],
   ]
@@ -316,14 +321,19 @@ export default function Dashboard({
   busy,
   preview,
   loadWeek,
+  clients,
   change,
 }: Props) {
   const [active, select] = useState('resumo')
+  const [booking, setBooking] = useState<AgendaProps['booking']>()
   useEffect(() => {
     function navigate() {
       const target = window.location.hash.slice(1)
+      if (target !== 'agenda') setBooking(undefined)
       select(
-        target === 'agenda' || (target === 'assinaturas' && data.role === 'owner')
+        target === 'clientes' ||
+          target === 'agenda' ||
+          (target === 'assinaturas' && data.role === 'owner')
           ? target
           : 'resumo',
       )
@@ -334,7 +344,7 @@ export default function Dashboard({
   }, [data.role])
   useEffect(() => {
     document
-      .getElementById(active === 'agenda' ? 'resumo' : active)
+      .getElementById(active === 'assinaturas' ? active : 'resumo')
       ?.scrollIntoView({ block: 'start' })
   }, [active])
 
@@ -376,14 +386,29 @@ export default function Dashboard({
         <Navigation active={active} plans={plans !== null} onExit={onExit} />
         <main aria-busy={busy}>
           {preview && <p className={s.demo}>Prévia · Dados fictícios</p>}
-          {active === 'agenda' ? (
+          {active === 'clientes' ? (
+            <Clients
+              api={clients}
+              owner={role === 'owner'}
+              preview={preview}
+              today={data.day}
+              unit={unit}
+              onBook={(client) => {
+                if (role !== 'owner' || !client.email || client.status === 'lead') return
+                setBooking({ id: client.id, name: client.name, email: client.email })
+                window.location.hash = 'agenda'
+              }}
+            />
+          ) : active === 'agenda' ? (
             <Agenda
+              booking={booking}
+              clearBooking={() => setBooking(undefined)}
               today={data.day}
               preview={preview}
               loadWeek={loadWeek}
               change={async (input) => {
                 const outcome = await change(input)
-                if (outcome === 'ok') onRefresh()
+                if (!preview && outcome === 'ok') onRefresh()
                 return outcome
               }}
             />

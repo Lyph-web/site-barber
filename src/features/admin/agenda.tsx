@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import { formatBRL } from '@/lib/utils/money'
 import type { AgendaVisit, AgendaProps, AgendaChange, AgendaData } from './agenda-model'
-import { createExampleAgenda } from './agenda-example'
 import AgendaActions, { labels } from './agenda-actions'
 import s from './agenda.module.css'
 
@@ -119,14 +118,23 @@ function VisitButton({
     </button>
   )
 }
-export default function Agenda({ today, preview, loadWeek, change }: AgendaProps) {
-  const [demo] = useState(() => (preview ? createExampleAgenda(today) : null))
-  const load = demo?.loadWeek ?? loadWeek
+export default function Agenda({
+  today,
+  preview,
+  loadWeek: load,
+  change,
+  booking,
+  clearBooking,
+}: AgendaProps) {
   const [day, setDay] = useState(today)
   const [scope, setScope] = useState<'day' | 'week'>('day')
   const [filter, setFilter] = useState('')
   const [selected, select] = useState('')
-  const [action, run] = useState<Action>()
+  const [action, run] = useState<Action | undefined>(booking ? 'create' : undefined)
+  function closeForm() {
+    run(undefined)
+    clearBooking?.()
+  }
   const [revision, refresh] = useState(0)
   const [result, setResult] = useState<{ query: string; data?: AgendaData }>()
   const [note, notify] = useState('')
@@ -176,9 +184,9 @@ export default function Agenda({ today, preview, loadWeek, change }: AgendaProps
   }
   const detail = current && <Detail v={current} run={run} preview={preview} />
   async function submit(input: AgendaChange) {
-    const outcome = await (demo?.change ?? change)(input)
+    const outcome = await change(input)
     if (outcome === 'ok') {
-      run(undefined)
+      closeForm()
       if (input.day) {
         go(input.day)
         setScope('day')
@@ -205,7 +213,11 @@ export default function Agenda({ today, preview, loadWeek, change }: AgendaProps
           </button>
         )}
       </div>
-      <div role="status">{note}</div>
+      <div role="status">
+        {booking && data && !available.length
+          ? 'Para agendar, é preciso ter um profissional com serviços disponíveis na unidade.'
+          : note}
+      </div>
       <div className={s.layout}>
         <div className={s.calendar}>
           <div className={s.toolbar}>
@@ -384,8 +396,9 @@ export default function Agenda({ today, preview, loadWeek, change }: AgendaProps
         </div>
         {scope === 'day' && current && <div className={s.side}>{detail}</div>}
       </div>
-      {action && (
+      {action && (action !== 'create' || available.length > 0) && (
         <AgendaActions
+          booking={booking}
           action={action}
           visit={action === 'create' ? undefined : current}
           staff={available.toSorted(
@@ -394,7 +407,7 @@ export default function Agenda({ today, preview, loadWeek, change }: AgendaProps
           day={day}
           today={today}
           preview={preview}
-          onClose={() => run(undefined)}
+          onClose={closeForm}
           onSubmit={submit}
         />
       )}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, useMemo, type FormEvent } from 'react'
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import Link from 'next/link'
@@ -8,6 +8,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { getSupabaseConfig, publicEnv } from '@/lib/env'
 import { closeSession, openSession, readPanel } from './session'
 import type { AgendaChange, AgendaData, AgendaResult } from './agenda-model'
+import type { DemoData } from './demo-data'
+import type { ClientsApi } from './clients-model'
 import type { DashboardData } from './model'
 import s from './access.module.css'
 
@@ -115,7 +117,7 @@ const timeout = 15 * 60 * 1000
 export default function AdminAccess() {
   const [step, setStep] = useState<Step>('login')
   const [panel, setPanel] = useState<DashboardData>()
-  const [preview, setPreview] = useState(false)
+  const [preview, setPreview] = useState<DemoData>()
   const [message, notice] = useState('')
   const [busy, setBusy] = useState(false)
   const [reveal, setReveal] = useState(false)
@@ -127,7 +129,7 @@ export default function AdminAccess() {
   const heading = useRef<HTMLHeadingElement>(null)
   const leave = useCallback((reason = '') => {
     ++attempt.current
-    if (['#resumo', '#assinaturas', '#agenda'].includes(window.location.hash))
+    if (['#resumo', '#assinaturas', '#agenda', '#clientes'].includes(window.location.hash))
       window.history.replaceState(
         window.history.state,
         '',
@@ -140,7 +142,7 @@ export default function AdminAccess() {
     setStep('login')
     setBusy(false)
     setReveal(false)
-    setPreview(false)
+    setPreview(undefined)
     notice(reason)
     if (old) void closeSession(old)
   }, [])
@@ -176,7 +178,7 @@ export default function AdminAccess() {
     }
   }, [panel, step, preview, leave])
 
-  const agendaRequest = useCallback(
+  const adminRequest = useCallback(
     async (name: string, args: Record<string, unknown>) => {
       const api = client.current
       if (!api) throw Error()
@@ -185,7 +187,11 @@ export default function AdminAccess() {
         .abortSignal(AbortSignal.timeout(15000))
       if (client.current !== api) throw Error()
       if (data?.status === 'denied' || status === 401 || status === 403) {
-        leave('Acesso à agenda encerrado. Entre novamente.')
+        leave(
+          name.startsWith('admin_client')
+            ? 'Acesso aos clientes encerrado. Entre novamente.'
+            : 'Acesso à agenda encerrado. Entre novamente.',
+        )
         throw Error()
       }
       if (error || !data) throw Error()
@@ -195,18 +201,36 @@ export default function AdminAccess() {
   )
   const loadWeek = useCallback(
     async (monday: string): Promise<AgendaData> => {
-      const result = await agendaRequest('admin_agenda', { p_start: monday })
+      const result = await adminRequest('admin_agenda', { p_start: monday })
       if (result.status !== 'ready') throw Error()
       return result.data
     },
-    [agendaRequest],
+    [adminRequest],
   )
   const change = useCallback(
     async (input: AgendaChange): Promise<AgendaResult> => {
-      const result = await agendaRequest('admin_agenda_change', { p_change: input })
+      const result = await adminRequest('admin_agenda_change', { p_change: input })
       return result.status
     },
-    [agendaRequest],
+    [adminRequest],
+  )
+  const clients = useMemo<ClientsApi>(
+    () => ({
+      async list(filters) {
+        const result = await adminRequest('admin_clients', { p_filter: filters })
+        if (result.status !== 'ready') throw Error()
+        return result.data
+      },
+      async detail(id, page) {
+        const result = await adminRequest('admin_client', { p_id: id, p_page: page })
+        if (result.status !== 'ready') throw Error()
+        return result.data
+      },
+      save(input) {
+        return adminRequest('admin_client_save', { p_input: input })
+      },
+    }),
+    [adminRequest],
   )
   async function authorize(api: SupabaseClient) {
     const response = await readPanel(api)
@@ -338,9 +362,10 @@ export default function AdminAccess() {
   async function demo() {
     setBusy(true)
     try {
-      const { example } = await import('./example')
-      setPreview(true)
-      setPanel(example)
+      const { createDemo } = await import('./demo-data')
+      const demoData = createDemo()
+      setPreview(demoData)
+      setPanel(demoData.example)
     } catch {
       notice('Não foi possível abrir a demonstração. Tente novamente.')
     } finally {
@@ -351,9 +376,10 @@ export default function AdminAccess() {
     return (
       <Dashboard
         data={panel}
-        loadWeek={loadWeek}
-        change={change}
-        preview={preview}
+        clients={preview?.clients ?? clients}
+        loadWeek={preview?.agenda.loadWeek ?? loadWeek}
+        change={preview?.agenda.change ?? change}
+        preview={!!preview}
         onRefresh={refresh}
         onExit={() => leave()}
         busy={busy}

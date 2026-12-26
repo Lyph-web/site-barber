@@ -23,6 +23,7 @@ const errors: Record<Exclude<AgendaResult, 'ok'>, string> = {
 }
 export default function AgendaActions({
   action,
+  booking,
   visit,
   staff,
   day,
@@ -55,7 +56,8 @@ export default function AgendaActions({
         unitId: current.unitId,
         serviceId: value('service'),
       })
-      if (!preview) input.email = value('email')
+      if (!preview) input.email = booking?.email ?? value('email')
+      else if (booking) input.demoClient = { id: booking.id, name: booking.name }
     } else if (visit) Object.assign(input, { id: visit.id, updatedAt: visit.updatedAt })
     if (scheduling) Object.assign(input, { day: value('day'), time: value('time') })
     setBusy(true)
@@ -90,7 +92,9 @@ export default function AgendaActions({
         {create && (
           <>
             <p>Encaixe avulso pelo valor integral, sem usar créditos de plano.</p>
-            {preview ? (
+            {booking ? (
+              <strong>Cliente · {booking.name}</strong>
+            ) : preview ? (
               <strong>Cliente de demonstração</strong>
             ) : (
               <label>

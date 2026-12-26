@@ -32,17 +32,21 @@ export type AgendaChange = {
   staffId?: string
   unitId?: string
   serviceId?: string
+  demoClient?: { id: string; name: string }
   email?: string
 }
 export type AgendaResult =
   'ok' | 'denied' | 'conflict' | 'invalid' | 'unavailable' | 'client' | 'stale' | 'plan' | 'error'
 export type AgendaProps = {
+  booking?: { id: string; name: string; email: string }
+  clearBooking?: () => void
   today: string
   preview: boolean
   loadWeek: (monday: string) => Promise<AgendaData>
   change: (change: AgendaChange) => Promise<AgendaResult>
 }
 export type ActionProps = {
+  booking?: AgendaProps['booking']
   action: AgendaChange['action']
   visit?: AgendaVisit
   staff: AgendaStaff[]
