@@ -10,6 +10,7 @@ import { closeSession, openSession, readPanel } from './session'
 import type { AgendaChange, AgendaData, AgendaResult } from './agenda-model'
 import type { DemoData } from './demo-data'
 import type { ClientsApi } from './clients-model'
+import type { PlansApi } from './plans-model'
 import type { DashboardData } from './model'
 import s from './access.module.css'
 
@@ -190,7 +191,9 @@ export default function AdminAccess() {
         leave(
           name.startsWith('admin_client')
             ? 'Acesso aos clientes encerrado. Entre novamente.'
-            : 'Acesso à agenda encerrado. Entre novamente.',
+            : name.startsWith('admin_plan')
+              ? 'Acesso aos planos encerrado. Entre novamente.'
+              : 'Acesso à agenda encerrado. Entre novamente.',
         )
         throw Error()
       }
@@ -232,6 +235,19 @@ export default function AdminAccess() {
     }),
     [adminRequest],
   )
+  const plans = useMemo<PlansApi>(
+    () => ({
+      async load(status, page) {
+        const result = await adminRequest('admin_plans', { p_status: status, p_page: page })
+        if (result.status !== 'ready') throw Error()
+        return result.data
+      },
+      save(input) {
+        return adminRequest('admin_plan_save', { p_input: input })
+      },
+    }),
+    [adminRequest],
+  )
   async function authorize(api: SupabaseClient) {
     const response = await readPanel(api)
     if (client.current !== api) return
@@ -255,6 +271,7 @@ export default function AdminAccess() {
   }
 
   async function refresh() {
+    if (preview) return setPanel(preview.example)
     if (!client.current || busy) return
     setBusy(true)
     try {
@@ -377,6 +394,7 @@ export default function AdminAccess() {
       <Dashboard
         data={panel}
         clients={preview?.clients ?? clients}
+        planApi={preview?.plans ?? plans}
         loadWeek={preview?.agenda.loadWeek ?? loadWeek}
         change={preview?.agenda.change ?? change}
         preview={!!preview}

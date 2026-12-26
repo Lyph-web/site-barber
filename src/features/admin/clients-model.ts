@@ -51,6 +51,7 @@ export type ClientsApi = {
   save: (input: ClientInput) => Promise<ClientSave>
 }
 export type ClientsProps = {
+  initialClient?: string
   api: ClientsApi
   owner: boolean
   preview: boolean

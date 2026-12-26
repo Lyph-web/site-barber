@@ -528,3 +528,126 @@ for (const role of ['manager', 'owner'] as const) {
     await expect.poll(() => calls.includes('/auth/v1/logout')).toBe(true)
   })
 }
+
+test('planos na demonstração: filtra assinaturas, abre a ficha e cria sem gravar no banco', async ({
+  page,
+}) => {
+  const calls = await openPanel(page, { status: 'denied' })
+  const demo = page.getByRole('button', { name: 'Ver demonstração' })
+  test.skip(!(await demo.count()), 'Demonstração desativada neste build')
+  await demo.click()
+  const plans = page.getByRole('link', { name: 'Planos', exact: true })
+  await plans.click()
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await expect(page.getByRole('region', { name: 'Clube Light' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Clube Light' })).toContainText('4 cortes por mês')
+  await page.evaluate(() => document.fonts.ready.then(() => true))
+  await page.screenshot({
+    path: 'test-results/planos-' + page.viewportSize()?.width + '.png',
+    scale: 'css',
+    fullPage: true,
+  })
+  if ((page.viewportSize()?.width ?? 0) < 700)
+    await page.getByRole('button', { name: /Ver assinaturas/ }).click()
+  const filter = page.getByLabel('Filtrar por situação')
+  await filter.selectOption('active')
+  await expect(button('Abrir ficha de João Silva')).toBeVisible()
+  await filter.selectOption('pending')
+  await expect(button('Abrir ficha de João Silva')).toHaveCount(0)
+  await button('Abrir ficha de Carlos Lima').click()
+  const record = page.getByRole('region', { name: 'Ficha do cliente' })
+  await expect(record.getByRole('heading', { name: 'Carlos Lima' })).toBeVisible()
+  await expect(page).toHaveURL(/#clientes$/)
+  await plans.click()
+  await button('Novo plano').click()
+  const editor = page.getByRole('dialog')
+  await editor.getByLabel('Nome do plano').fill('Clube de teste')
+  await editor.getByLabel('Mensalidade (R$)').fill('99,90')
+  await editor.getByLabel('Visitas por mês').fill('2')
+  await editor.getByLabel('Segunda').check()
+  await button('Criar plano').click()
+  await expect(editor.getByRole('alert')).toContainText('ao menos um serviço')
+  await editor.getByLabel('Corte social').check()
+  await button('Criar plano').click()
+  await expect(editor).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Clube de teste' })).toBeVisible()
+  await page.setViewportSize({ width: 320, height: 640 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  expect(calls).toEqual([])
+})
+
+test('gerente não acessa planos pelo endereço nem consulta o catálogo', async ({ page }) => {
+  test.skip(process.env.MOCK_AUTH !== '1', 'Somente com API local')
+  const calls = await openPanel(page, { status: 'ready', data: { ...example, role: 'manager' } })
+  await page.route('**/rest/v1/rpc/admin_clients', (route) =>
+    route.fulfill({
+      json: { status: 'ready', data: { total: 0, active: 0, rows: [], plans: [] } },
+    }),
+  )
+  await login(page)
+  await page.getByRole('link', { name: 'Clientes' }).click()
+  await expect(page.getByText('Nenhum cliente cadastrado.')).toBeVisible()
+  await page.evaluate(() => {
+    window.location.hash = 'assinaturas'
+  })
+  await checkLayout(page)
+  await expect(page.getByRole('link', { name: 'Planos' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Novo plano' })).toHaveCount(0)
+  expect(calls.some((path) => path.includes('admin_plan'))).toBe(false)
+})
+
+test('proprietário confirma a pausa, salva em centavos e perde acesso se a sessão expirar', async ({
+  page,
+}) => {
+  test.skip(process.env.MOCK_AUTH !== '1', 'Somente com API local')
+  const calls = await openPanel(page, { status: 'ready', data: example })
+  const service = { id: randomUUID(), name: 'Corte social' }
+  const plan = {
+    id: randomUUID(),
+    revision: '1',
+    name: 'Clube de teste',
+    active: true,
+    price: 8990,
+    uses: 4,
+    days: [1, 2, 3],
+    services: [service.id],
+  }
+  let revoked = false
+  const writes: unknown[] = []
+  await page.route('**/rest/v1/rpc/admin_plans', (route) => {
+    const data = {
+      plans: [{ ...plan, count: 1 }],
+      services: [service],
+      subscriptions: [],
+      total: 0,
+    }
+    return route.fulfill({ json: revoked ? { status: 'denied' } : { status: 'ready', data } })
+  })
+  await page.route('**/rest/v1/rpc/admin_plan_save', (route) => {
+    const { p_input } = route.request().postDataJSON()
+    writes.push(p_input)
+    Object.assign(plan, p_input, { revision: '2' })
+    return route.fulfill({ json: { status: 'ok', id: plan.id } })
+  })
+  await login(page)
+  const plans = page.getByRole('link', { name: 'Planos', exact: true })
+  await plans.click()
+  await page.getByRole('button', { name: 'Editar plano' }).click()
+  const editor = page.getByRole('dialog')
+  await editor.getByLabel('Mensalidade (R$)').fill('93,75')
+  await editor.getByLabel('Disponível para novas assinaturas').uncheck()
+  const expected = { ...plan, price: 9375, active: false }
+  const confirm = editor.getByLabel('Confirmo as alterações para os assinantes atuais')
+  await expect(confirm).toHaveJSProperty('required', true)
+  await confirm.check()
+  await editor.getByRole('button', { name: 'Salvar alterações' }).click()
+  await expect(page.getByText('Pausado', { exact: true }).filter({ visible: true })).toBeVisible()
+  expect(writes).toEqual([expected])
+  await page.getByRole('link', { name: 'Visão geral' }).click()
+  await checkLayout(page)
+  revoked = true
+  await plans.click()
+  await expect(page.getByRole('button', { name: 'Entrar no painel' })).toBeVisible()
+  await expect(page.getByText('Clube de teste')).toHaveCount(0)
+  await expect.poll(() => calls.includes('/auth/v1/logout')).toBe(true)
+})

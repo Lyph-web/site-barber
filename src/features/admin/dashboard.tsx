@@ -1,8 +1,9 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import type { ClientsApi } from './clients-model'
+import type { PlansApi } from './plans-model'
 import type { AgendaProps } from './agenda-model'
 import Image from 'next/image'
 import Link from 'next/link'
@@ -11,6 +12,9 @@ import { Icon, type IconName } from './icons'
 import type { DashboardData } from './model'
 import s from './dashboard.module.css'
 
+const Plans = dynamic(() => import('./plans'), {
+  loading: () => <p role="status">Abrindo planos…</p>,
+})
 const Clients = dynamic(() => import('./clients'), {
   loading: () => <p role="status">Abrindo clientes…</p>,
 })
@@ -20,6 +24,7 @@ const Agenda = dynamic(() => import('./agenda'), {
 type Props = Pick<AgendaProps, 'loadWeek' | 'change'> & {
   data: DashboardData
   clients: ClientsApi
+  planApi: PlansApi
   onRefresh: () => void
   onExit: () => void
   busy: boolean
@@ -322,14 +327,29 @@ export default function Dashboard({
   preview,
   loadWeek,
   clients,
+  planApi,
   change,
 }: Props) {
   const [active, select] = useState('resumo')
   const [booking, setBooking] = useState<AgendaProps['booking']>()
+  const [clientId, setClientId] = useState('')
+  const needsRefresh = useRef(false)
+  const catalog = useMemo<PlansApi>(
+    () => ({
+      load: planApi.load,
+      async save(input) {
+        const result = await planApi.save(input)
+        if (result.status === 'ok') needsRefresh.current = true
+        return result
+      },
+    }),
+    [planApi],
+  )
   useEffect(() => {
     function navigate() {
       const target = window.location.hash.slice(1)
       if (target !== 'agenda') setBooking(undefined)
+      if (target !== 'clientes') setClientId('')
       select(
         target === 'clientes' ||
           target === 'agenda' ||
@@ -343,10 +363,14 @@ export default function Dashboard({
     return () => window.removeEventListener('hashchange', navigate)
   }, [data.role])
   useEffect(() => {
-    document
-      .getElementById(active === 'assinaturas' ? active : 'resumo')
-      ?.scrollIntoView({ block: 'start' })
+    document.getElementById('resumo')?.scrollIntoView({ block: 'start' })
   }, [active])
+  useEffect(() => {
+    if (active === 'resumo' && needsRefresh.current) {
+      needsRefresh.current = false
+      onRefresh()
+    }
+  }, [active, onRefresh])
 
   const date = new Date(data.day + 'T12:00:00Z')
   const { role, name, unit, occupancy, appointments, upcoming } = data
@@ -386,8 +410,19 @@ export default function Dashboard({
         <Navigation active={active} plans={plans !== null} onExit={onExit} />
         <main aria-busy={busy}>
           {preview && <p className={s.demo}>Prévia · Dados fictícios</p>}
-          {active === 'clientes' ? (
+          {active === 'assinaturas' && role === 'owner' ? (
+            <Plans
+              api={catalog}
+              unit={unit}
+              preview={preview}
+              onClient={(id) => {
+                setClientId(id)
+                window.location.hash = 'clientes'
+              }}
+            />
+          ) : active === 'clientes' ? (
             <Clients
+              initialClient={clientId}
               api={clients}
               owner={role === 'owner'}
               preview={preview}

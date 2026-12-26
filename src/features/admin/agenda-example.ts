@@ -1,9 +1,13 @@
 import { example } from './example'
 import type { AgendaVisit, AgendaProps } from './agenda-model'
+import type { Plan } from './plans-model'
 
 export type DemoVisit = AgendaVisit & { demoClientId?: string }
 
-export function createExampleAgenda(today: string): Pick<AgendaProps, 'loadWeek' | 'change'> & {
+export function createExampleAgenda(
+  today: string,
+  catalog: Plan[],
+): Pick<AgendaProps, 'loadWeek' | 'change'> & {
   visits: DemoVisit[]
 } {
   const services = [
@@ -136,7 +140,8 @@ export function createExampleAgenda(today: string): Pick<AgendaProps, 'loadWeek'
         )
           return 'conflict'
         if (v) {
-          if (v.plan && [0, 4, 5, 6].includes(new Date(day + 'T00:00:00Z').getUTCDay()))
+          const plan = catalog.find((p) => p.name === v.plan)
+          if (v.plan && !plan?.days.includes(new Date(day + 'T00:00:00Z').getUTCDay()))
             return 'plan'
           Object.assign(v, {
             day,

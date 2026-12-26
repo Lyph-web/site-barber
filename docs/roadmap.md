@@ -61,7 +61,9 @@ Cada fase termina com algo funcionando, testado e enviado ao GitHub. Arquitetura
 - [x] Agenda diária e semanal com filtro por profissional e unidade, detalhes, remarcação e cancelamento com confirmação
 - [x] Início, conclusão, falta e encaixe avulso de cliente cadastrado em horários de meia hora
 - [ ] Adicionar a opção de arrastar para remarcar mantendo a confirmação
-- [ ] CRUD: serviços, planos, barbeiros, unidades, horários de trabalho, bloqueios
+- [x] Gestão de planos pelo proprietário, com criação, edição, pausa e reativação, serviços incluídos, dias permitidos e limite de visitas
+- [x] Consulta de assinaturas por situação, uso mensal e período, com acesso à ficha do cliente
+- [ ] Gerenciar serviços, barbeiros, unidades, horários de trabalho e bloqueios
 - [ ] Em Equipe, clicar no nome abre a ficha individual do barbeiro. Só o proprietário com segundo fator validado pode adicionar, trocar ou remover a foto exibida no agendamento. Verificar essa permissão no banco e no armazenamento. Os demais perfis só podem visualizar a foto publicada.
 - [x] Clientes com busca e filtros, histórico, assinatura, pré-cadastro, edição de contato e atalho para agendamento avulso
 - [x] Painel responsivo com próximos agendamentos, ocupação, assinantes ativos e mensalidades recebidas conforme as permissões

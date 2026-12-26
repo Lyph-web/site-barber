@@ -27,14 +27,7 @@ insert into public.staff_units (staff_id, unit_id) values
   ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-000000000002');
 
 -- Serviços ---------------------------------------------------------------------
-insert into public.services (id, name, description, duration_min, price_cents, is_featured, sort_order) values
-  ('00000000-0000-4000-c000-000000000001', 'Corte degradê', 'Degradê na máquina e acabamento na navalha.', 40, 5000, true, 1),
-  ('00000000-0000-4000-c000-000000000002', 'Corte social', 'Tesoura e máquina, visual alinhado para o dia a dia.', 30, 4500, false, 2),
-  ('00000000-0000-4000-c000-000000000003', 'Barba completa', 'Desenho, toalha quente e hidratação.', 30, 4000, true, 3),
-  ('00000000-0000-4000-c000-000000000004', 'Corte + barba', 'O combo completo.', 60, 8000, true, 4),
-  ('00000000-0000-4000-c000-000000000005', 'Sobrancelha', 'Limpeza na navalha.', 10, 1500, false, 5),
-  ('00000000-0000-4000-c000-000000000006', 'Pigmentação', 'Preenchimento de falhas no cabelo ou barba.', 30, 3500, false, 6);
-
+-- Os serviços e os planos são carregados antes, por catalog.sql.
 -- Todos fazem tudo, exceto pigmentação (só Marina) e um preço próprio para o Rafael.
 insert into public.staff_services (staff_id, service_id)
 select s.id, sv.id
@@ -70,30 +63,3 @@ delete from public.working_hours
 where staff_id = '00000000-0000-4000-b000-000000000001'
   and unit_id = '00000000-0000-4000-a000-000000000001'
   and weekday in (2, 4);
-
--- Planos -----------------------------------------------------------------------
-insert into public.plans (id, name, description, price_cents, slots_total, is_featured, benefits, sort_order) values
-  ('00000000-0000-4000-d000-000000000001', 'Clube Light',
-   '4 cortes por mês, de segunda a quarta.', 8990, 60, true,
-   '{"4 cortes por mês","Segunda a quarta","Agendamento prioritário"}', 1),
-  ('00000000-0000-4000-d000-000000000002', 'Clube Completo',
-   'Corte e barba ilimitados, qualquer dia.', 16990, 30, false,
-   '{"Corte e barba ilimitados","Todos os dias","10% em produtos","Sobrancelha inclusa"}', 2),
-  ('00000000-0000-4000-d000-000000000003', 'Clube Barba',
-   '4 barbas por mês, qualquer dia.', 7990, null, false,
-   '{"4 barbas por mês","Todos os dias","Toalha quente"}', 3);
-
-insert into public.plan_rules (plan_id, uses_per_month, allowed_weekdays) values
-  ('00000000-0000-4000-d000-000000000001', 4, '{1,2,3}'),
-  ('00000000-0000-4000-d000-000000000002', null, '{1,2,3,4,5,6}'),
-  ('00000000-0000-4000-d000-000000000003', 4, '{1,2,3,4,5,6}');
-
-insert into public.plan_services (plan_id, service_id) values
-  ('00000000-0000-4000-d000-000000000001', '00000000-0000-4000-c000-000000000001'),
-  ('00000000-0000-4000-d000-000000000001', '00000000-0000-4000-c000-000000000002'),
-  ('00000000-0000-4000-d000-000000000002', '00000000-0000-4000-c000-000000000001'),
-  ('00000000-0000-4000-d000-000000000002', '00000000-0000-4000-c000-000000000002'),
-  ('00000000-0000-4000-d000-000000000002', '00000000-0000-4000-c000-000000000003'),
-  ('00000000-0000-4000-d000-000000000002', '00000000-0000-4000-c000-000000000004'),
-  ('00000000-0000-4000-d000-000000000002', '00000000-0000-4000-c000-000000000005'),
-  ('00000000-0000-4000-d000-000000000003', '00000000-0000-4000-c000-000000000003');

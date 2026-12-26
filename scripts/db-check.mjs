@@ -67,6 +67,38 @@ for (const file of readdirSync(join(root, 'migrations')).sort()) {
   await db.exec(readFileSync(join(root, 'migrations', file), 'utf8'))
   ok(file)
 }
+const catalogSql = readFileSync(join(root, 'catalog.sql'), 'utf8')
+await db.exec(catalogSql)
+await rejects(db.exec(catalogSql), /Catálogo já preenchido/)
+assert.deepEqual(
+  await q(`select name,price_cents from services order by sort_order`),
+  [
+    ['Corte degradê', 5000],
+    ['Corte social', 4500],
+    ['Barba completa', 4000],
+    ['Corte + barba', 8000],
+    ['Sobrancelha', 1500],
+    ['Pigmentação', 3500],
+  ].map(([name, price_cents]) => ({ name, price_cents })),
+)
+assert.deepEqual(
+  await q(`select p.name,p.price_cents,r.uses_per_month,r.allowed_weekdays,
+    array(select s.sort_order from plan_services ps join services s on ps.service_id=s.id
+      where ps.plan_id=p.id order by s.sort_order) services
+    from plans p join plan_rules r on r.plan_id=p.id order by p.sort_order`),
+  [
+    ['Clube Light', 8990, 4, [1, 2, 3], [1, 2]],
+    ['Clube Duo', 12990, 4, [1, 2, 3], [1, 2, 3, 4]],
+    ['Clube Completo', 16990, null, [1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5]],
+  ].map(([name, price_cents, uses_per_month, allowed_weekdays, services]) => ({
+    name,
+    price_cents,
+    uses_per_month,
+    allowed_weekdays,
+    services,
+  })),
+)
+ok('catálogo provisório com seis serviços, três planos, preços, dias e coberturas sem duplicação')
 await db.exec(readFileSync(join(root, 'seed.sql'), 'utf8'))
 ok('seed.sql')
 
@@ -140,7 +172,7 @@ await rejects(
 )
 ok('cliente não cria agendamento direto na tabela')
 
-await as('authenticated', C1, `update plans set price_cents = 1`)
+await rejects(as('authenticated', C1, 'update plans set price_cents=1'), /permission denied/)
 assert.ok((await q(`select min(price_cents)::int as m from plans`))[0].m > 1)
 ok('cliente não altera preços')
 
@@ -160,12 +192,14 @@ await db.exec(`
 `)
 assert.equal((await panel()).status, 'ready')
 assert.equal((await as('authenticated', C2, 'select count(*)::int as n from appointments'))[0].n, 3)
-await as('authenticated', C2, `update plans set price_cents = 9990 where name = 'Clube Light'`)
-assert.equal(
-  (await q(`select price_cents from plans where name = 'Clube Light'`))[0].price_cents,
-  9990,
-)
-ok('dono vê todos os agendamentos e altera preços')
+for (const sql of [
+  'update plans set price_cents=9990',
+  'update plan_rules set uses_per_month=1',
+  'delete from plan_services',
+]) {
+  await rejects(as('authenticated', C2, sql), /permission denied/)
+}
+ok('dono vê todos os agendamentos e só edita o catálogo pela operação validada')
 
 await db.exec("set test.aal='aal1'")
 await db.exec("insert into auth.mfa_factors values ('" + C1 + "','verified')")
@@ -484,5 +518,176 @@ assert.equal(matched[0].name, 'Nome da conta')
 assert.equal(matched[0].status, 'none')
 assert.equal((await detail(createdLead.id)).data, null)
 ok('ao confirmar o e-mail, a conta substitui o pré-cadastro sem sobrescrever o perfil')
+
+console.log('Gestão de planos')
+const catalog = (status = '', page = 1, sub = C2) =>
+  rpc(sub, 'admin_plans($1::text,$2::integer)', [status, page])
+const savePlan = (input, sub = C2) =>
+  rpc(sub, 'admin_plan_save($1::jsonb)', [JSON.stringify(input)])
+const input = {
+  name: 'Clube de Teste',
+  price: 12990,
+  active: true,
+  days: [1, 2, 3],
+  services: [service.id],
+  uses: 4,
+}
+const plansBlocked = async (sub) => {
+  assert.deepEqual(await catalog('', 1, sub), { status: 'denied' })
+  assert.deepEqual(await savePlan(input, sub), { status: 'denied' })
+}
+await rejects(catalog('', 1, null), /permission denied/)
+await rejects(savePlan(input, null), /permission denied/)
+await plansBlocked(C1)
+for (const role of ['barber', 'manager']) {
+  await db.exec(`update profiles set role='${role}' where id='${C2}'`)
+  await plansBlocked(C2)
+}
+await db.exec(`update profiles set role='owner' where id='${C2}'; set test.aal='aal1'`)
+await plansBlocked(C2)
+await db.exec(`set test.aal='aal2'; delete from auth.sessions where user_id='${C2}'`)
+await plansBlocked(C2)
+await db.exec(`insert into auth.sessions values ('${C2}','${C2}')`)
+ok('gestão de planos restrita ao proprietário com sessão válida e segundo fator')
+
+const beforePlans = (await catalog()).data
+assert.equal(beforePlans.plans.length, 3)
+assert.equal(beforePlans.services.length, 6)
+const light = beforePlans.plans.find((p) => p.name === 'Clube Light')
+assert.equal(light.count, 1)
+assert.equal(beforePlans.subscriptions[0].clientId, C1)
+assert.equal(beforePlans.subscriptions[0].limit, 4)
+assert.equal(beforePlans.subscriptions[0].used, edited.used)
+assert.doesNotMatch(JSON.stringify(beforePlans), /@|11900002222|provider|payment|nota privada/)
+const inactive = beforePlans.services.find((v) => v.id !== service.id).id
+await q('update public.services set active=false where id=$1', [inactive])
+assert.equal((await catalog()).data.services.length, 5)
+for (const override of [
+  { name: ' x ' },
+  { name: 'a'.repeat(61) },
+  { name: 12 },
+  { active: 'true' },
+  { price: 0 },
+  { price: 10000000 },
+  { price: '100' },
+  { price: 9850.5 },
+  { days: [] },
+  { days: [0, 7] },
+  { days: ['1'] },
+  { days: [1, 2, 2] },
+  { uses: undefined },
+  { uses: 0 },
+  { uses: 32 },
+  { uses: '5' },
+  { services: [] },
+  { services: null },
+  { services: [service.id, service.id] },
+  { services: [inactive] },
+  { services: [C1] },
+  { services: ['inexistente'] },
+  { id: light.id },
+  { revision: light.revision },
+  { role: 'owner' },
+]) {
+  assert.equal(
+    (await savePlan({ ...input, ...override })).status,
+    'invalid',
+    JSON.stringify(override),
+  )
+}
+assert.equal((await catalog()).data.plans.length, 3)
+ok('recusa campos extras, preço, limites, agenda ou serviços inválidos sem gravação parcial')
+
+const added = await savePlan(input)
+assert.equal(added.status, 'ok')
+assert.equal((await savePlan({ ...input, name: ' clube de TESTE ' })).status, 'duplicate')
+const readPlan = async (id) => (await catalog()).data.plans.find((p) => p.id === id)
+const stored = await readPlan(added.id)
+assert.deepEqual(stored, { ...input, id: added.id, revision: stored.revision, count: 0 })
+const replacement = beforePlans.services.find((v) => ![service.id, inactive].includes(v.id)).id
+const patch = {
+  ...input,
+  id: stored.id,
+  revision: stored.revision,
+  active: false,
+  price: 14990,
+  days: [6, 0, 1],
+  services: [replacement],
+  uses: null,
+}
+assert.equal((await savePlan({ ...patch, name: light.name })).status, 'duplicate')
+assert.equal((await savePlan({ ...patch, services: [inactive] })).status, 'invalid')
+assert.deepEqual(await readPlan(added.id), stored)
+assert.equal((await savePlan(patch)).status, 'ok')
+assert.equal((await savePlan(patch)).status, 'stale')
+const paused = await readPlan(added.id)
+assert.notEqual(paused.revision, stored.revision)
+assert.deepEqual(paused, { ...patch, revision: paused.revision, days: [0, 1, 6], count: 0 })
+const publicPlan = () => as('anon', null, 'select id from plans where id=$1', [stored.id])
+assert.equal((await publicPlan()).length, 0)
+assert.equal((await savePlan({ ...patch, revision: paused.revision, active: true })).status, 'ok')
+assert.equal((await publicPlan()).length, 1)
+ok('cria, edita, pausa e reativa planos, rejeita nomes duplicados e versões antigas')
+
+await q(
+  "update appointments set origin='plan',subscription_id=(select id from subscriptions) where id=$1",
+  [at.id],
+)
+const existingRecords = () =>
+  q(`select
+    (select jsonb_agg(a order by a.id) from appointments a) as visits,
+    (select jsonb_agg(s order by s.id) from subscriptions s) as subscriptions,
+    (select jsonb_agg(p order by p.id) from payments p) as payments`)
+const records = await existingRecords()
+const priced = {
+  id: light.id,
+  revision: light.revision,
+  name: light.name,
+  price: 9990,
+  days: light.days,
+  services: (await readPlan(light.id)).services,
+  uses: 4,
+  active: false,
+}
+assert.equal((await savePlan(priced)).status, 'ok')
+const changed = await readPlan(light.id)
+assert.equal(changed.count, 1)
+assert.equal(changed.price, 9990)
+assert.equal(changed.active, false)
+assert.equal((await catalog()).data.subscriptions[0].used, 1)
+assert.equal((await detail(C1)).data.used, 1)
+assert.deepEqual(await existingRecords(), records)
+ok('pausar e editar o preço preserva pagamentos, agendamentos, assinaturas e uso no mês')
+
+await db.exec(`
+  insert into subscriptions(client_id,plan_id,status,current_period_start,current_period_end)
+  select u.id,'${added.id}',
+    case when u.email='teste3@example.com' then 'past_due'::subscription_status
+      when u.email='teste4@example.com' then 'canceled'::subscription_status
+      else 'active'::subscription_status end,
+    case when u.email='teste1@example.com' then now()+interval '1 day' end,
+    case when u.email='teste2@example.com' then now()-interval '1 day' end
+    from auth.users u where u.email like 'teste%@example.com';
+`)
+const recent = (await catalog()).data
+const older = (await catalog('', 2)).data
+assert.equal(recent.total, 8)
+assert.equal(recent.subscriptions.length, 5)
+assert.equal(older.subscriptions.length, 3)
+assert.equal(
+  new Set([...recent.subscriptions, ...older.subscriptions].map((s) => s.clientId)).size,
+  8,
+)
+assert.equal((await readPlan(added.id)).count, 3)
+for (const filter of ['active', 'past_due', 'canceled', 'expired', 'pending']) {
+  const result = (await catalog(filter)).data
+  assert.equal(result.total, filter === 'active' ? 4 : 1)
+  assert.ok(result.subscriptions.every((s) => s.status === filter))
+  if (filter !== 'active') assert.equal(result.subscriptions[0].used, null)
+}
+assert.equal((await catalog('outro')).status, 'invalid')
+ok(
+  'paginação e filtros diferenciam assinaturas vigentes, futuras, expiradas, atrasadas e canceladas',
+)
 
 console.log(`\n${passed} verificações passaram.`)

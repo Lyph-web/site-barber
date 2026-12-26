@@ -381,7 +381,7 @@ export default function Clients(props: ClientsProps) {
     () => true,
   )
   const [editing, setEditing] = useState<ClientDetail | null | undefined>(undefined)
-  const [selected, select] = useState('')
+  const [selected, select] = useState(props.initialClient ?? '')
   const [filters, filter] = useState<ClientFilters>(initial)
   const [result, setResult] = useState<{ filters: ClientFilters; list: ClientPage | null }>()
   const [notice, notify] = useState('')

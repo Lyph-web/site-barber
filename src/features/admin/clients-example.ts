@@ -1,5 +1,6 @@
 import type { DemoVisit } from './agenda-example'
 import type { AgendaVisit } from './agenda-model'
+import type { Plan, SubscriptionStatus } from './plans-model'
 import {
   HISTORY_SIZE,
   PAGE_SIZE,
@@ -52,15 +53,20 @@ function visit(v: AgendaVisit): ClientVisit {
 }
 
 // Somente na demonstração. As alterações são descartadas quando se encerra a sessão.
-export function createExampleClients(today: string, visits: DemoVisit[]): ClientsApi {
+export function createExampleClients(
+  today: string,
+  visits: DemoVisit[],
+  catalog: Plan[],
+): ClientsApi & {
+  subscribers: (status: SubscriptionStatus | '') => string[]
+  renamePlan: (previous: string, name: string) => void
+} {
   const date = new Date(today + 'T12:00:00Z')
   const ago = (n: number) => new Date(date.getTime() - n * 86400000).toISOString().slice(0, 10)
   const end = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1))
     .toISOString()
     .slice(0, 10)
-  const memberships = example.plans ?? []
-  const plans = memberships.map((p) => p.name)
-  const [light, duo, complete] = plans
+  const [light, duo, complete] = catalog.map((p) => p.name)
   const priority = [
     'João Silva',
     'Pedro Reis',
@@ -80,7 +86,7 @@ export function createExampleClients(today: string, visits: DemoVisit[]): Client
     ]),
   ]
   const assigned = [light, null, null, duo, complete, light, duo]
-  const rest = memberships.flatMap(({ name, count }) =>
+  const rest = catalog.flatMap(({ name, count }) =>
     Array<string>(count - assigned.filter((p, i) => p === name && i !== 5).length).fill(name),
   )
   const contacts = Array.from({ length: 846 }, (_, i): Contact => {
@@ -106,7 +112,15 @@ export function createExampleClients(today: string, visits: DemoVisit[]): Client
     const index = names.indexOf(visit.client)
     if (index >= 0) visit.demoClientId = contacts[index].id
   }
+  const members = contacts.filter((c) => c.plan).map(({ id, status }) => ({ id, status }))
   return {
+    subscribers(status) {
+      return members.filter((c) => !status || c.status === status).map((c) => c.id)
+    },
+    renamePlan(previous, name) {
+      for (const c of contacts) if (c.plan === previous) c.plan = name
+      for (const v of visits) if (v.plan === previous) v.plan = name
+    },
     async list({ search, plan, status, page }) {
       const term = fold(search.trim())
       const digits = /^[\d\s()+-]+$/.test(term) ? term.replace(/\D/g, '') : ''
@@ -136,7 +150,7 @@ export function createExampleClients(today: string, visits: DemoVisit[]): Client
         })),
         total: matches.length,
         active: matches.filter((c) => c.status === 'active').length,
-        plans,
+        plans: catalog.filter((p) => p.count > 0).map((p) => p.name),
       }
     },
     async detail(id, page) {
@@ -160,7 +174,7 @@ export function createExampleClients(today: string, visits: DemoVisit[]): Client
             barber: 'Diego',
             unit: example.unit,
             service: extra ? 'Degradê + sobrancelha' : 'Corte social',
-            amount: active ? (extra && c.plan !== complete ? 1350 : 0) : extra ? 6500 : 4500,
+            amount: active ? (extra && c.plan !== catalog[2].name ? 1350 : 0) : extra ? 6500 : 4500,
             plan: active ? c.plan : null,
             status: n === 4 ? 'canceled' : n === 6 ? 'no_show' : 'completed',
           })
@@ -174,7 +188,7 @@ export function createExampleClients(today: string, visits: DemoVisit[]): Client
         email: c.email,
         updatedAt: c.updatedAt,
         since: c.since,
-        limit: active && c.plan !== complete ? 4 : null,
+        limit: active ? (catalog.find((p) => p.name === c.plan)?.uses ?? null) : null,
         periodEnd: active ? end : null,
         used: active
           ? history.filter(
